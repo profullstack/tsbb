@@ -28,6 +28,9 @@ Using a board (these talk to one over its API, yours or anybody's):
     --with coinpay             ...signing in with CoinPay (or --with bridge: the board's host site)
   tsbb logout [server]         Forget the token for a board
   tsbb boards                  Every board you are signed in to
+  tsbb boards submit [file]    Add board URLs to the tsbb network (or pipe them in)
+  tsbb boards status <batch>   How a submission is going
+  tsbb boards network          Every board in the tsbb network
   tsbb use <server>            Make one of them the default
   tsbb whoami                  Who you are on the current board
   tsbb sync [save|load|status] The boards you use, on every machine (--force, --dry-run)
@@ -124,6 +127,7 @@ function parseFlags(args) {
     else if (arg === '--limit' || arg === '-n') flags.limit = Number(args[(i += 1)]);
     else if (arg?.startsWith('--server=')) flags.server = arg.slice(9);
     else if (arg?.startsWith('--limit=')) flags.limit = Number(arg.slice(8));
+    else if (arg === '--no-wait') flags.wait = false;
     else if (arg === '--with') flags.with = args[(i += 1)];
     else if (arg?.startsWith('--with=')) flags.with = arg.slice(7);
     else rest.push(arg);
@@ -230,7 +234,10 @@ try {
             remote.logoutCommand(rest[0], flags);
             break;
           case 'boards':
-            remote.boardsCommand(flags);
+            if (rest[0] === 'submit') await remote.boardsSubmitCommand(rest.slice(1), flags);
+            else if (rest[0] === 'status') await remote.boardsStatusCommand(rest[1], flags);
+            else if (rest[0] === 'network' || rest[0] === 'directory') await remote.boardsNetworkCommand(flags);
+            else remote.boardsCommand(flags);
             break;
           case 'use':
             if (!rest[0]) throw new Error('Which board? Run: tsbb use <server>');

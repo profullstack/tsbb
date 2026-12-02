@@ -72,6 +72,9 @@ importers:
       '@profullstack/bridges':
         specifier: ^0.2.0
         version: 0.2.0
+      '@profullstack/bulk-submit':
+        specifier: ^0.1.1
+        version: 0.1.1
       '@profullstack/synconfig':
         specifier: ^0.1.2
         version: 0.1.2
@@ -634,10 +637,25 @@ packages:
   '@neon-rs/load@0.0.4':
     resolution: {integrity: sha512-kTPhdZyTQxB+2wpiRcFWrDcejc4JI6tkPuS7UZCG4l6Zvc5kU/gGQ/ozvHTh1XR5tS+UlfAfGuPajjzQjCiHCw==}
 
+  '@profullstack/ai-providers@0.3.3':
+    resolution: {integrity: sha512-8nams0QzinxZ6vcycOvQXp2h10pVRTj5dk6Z7sX2xY0RdWwwb1KO+7MhqJsW9WRyNNKOApt0lGd+N2FxO+f6MQ==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   '@profullstack/bridges@0.2.0':
     resolution: {integrity: sha512-ai74Zl1mQN2WZDVb93qiwfpqjCDCg/TZkxgFHFn4Rb/Cxdgg2kUst9ep0B609WoulnNjsXN3IU4IMhpzmypg7w==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@profullstack/bulk-submit@0.1.1':
+    resolution: {integrity: sha512-c/yLNuPfnqWePV8ZHcagkNSpt60FFB1FlNnAs8MKukz7y61sgEtGK1ZspMs1lGoGaDXjvsIhfzXFtXt5wMNGKQ==}
+    engines: {node: '>=20'}
+    hasBin: true
+    peerDependencies:
+      playwright: '>=1.40'
+    peerDependenciesMeta:
+      playwright:
+        optional: true
 
   '@profullstack/cross-promo@0.1.0':
     resolution: {integrity: sha512-LQMxZSvApH1T+8WmMu/Nj1LqojXeTw6wAtpLfhuKFwx9eR36hQG/7vVIDkKpmU5zKw7UwARe20MOfFCak2+ejA==}
@@ -663,6 +681,19 @@ packages:
     resolution: {integrity: sha512-6YrQujssWhkyWInB0G4CWOhH6Pj6kydeK4RKrXOosxQ12flpO4VjUEGTabtSh9zZ7FzCRch0hwFNKApJl/7b4w==}
     engines: {node: '>=20'}
     hasBin: true
+
+  '@profullstack/scraper-daemon@0.4.0':
+    resolution: {integrity: sha512-oYgJEHNytRI40Euj4HWQ+BARYS316JMUrkmQ4ntfRAGuVLCcvVNleZFGMofLNDhJU+b1zoGVMqEJNWTdUiw8rw==}
+    engines: {node: '>=20'}
+    hasBin: true
+    peerDependencies:
+      bullmq: '>=6'
+      ioredis: '>=5'
+    peerDependenciesMeta:
+      bullmq:
+        optional: true
+      ioredis:
+        optional: true
 
   '@profullstack/synconfig@0.1.2':
     resolution: {integrity: sha512-t1Pdms+k/+A7tgFCAcNx8Dry0kwboPEue9Pw2pbn/chXSMfp1dxrcFz672zWkDgvcB7YBmYpIjnvW4NkNkE4Rg==}
@@ -1086,7 +1117,17 @@ snapshots:
 
   '@neon-rs/load@0.0.4': {}
 
+  '@profullstack/ai-providers@0.3.3': {}
+
   '@profullstack/bridges@0.2.0': {}
+
+  '@profullstack/bulk-submit@0.1.1':
+    dependencies:
+      '@profullstack/ai-providers': 0.3.3
+      '@profullstack/scraper-daemon': 0.4.0
+    transitivePeerDependencies:
+      - bullmq
+      - ioredis
 
   '@profullstack/cross-promo@0.1.0': {}
 
@@ -1103,6 +1144,8 @@ snapshots:
       - bufferutil
       - pg-native
       - utf-8-validate
+
+  '@profullstack/scraper-daemon@0.4.0': {}
 
   '@profullstack/synconfig@0.1.2': {}
 
