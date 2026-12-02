@@ -90,6 +90,7 @@ export function readTheme(c: Context, settings?: Record<string, unknown>): Theme
 function navFor(viewer: Viewer, path: string): NavItem[] {
   const items: NavItem[] = [
     { label: 'Forums', href: '/', weight: 0, match: path === '/' ? 'active' : undefined },
+    { label: "What's new", href: '/whats-new', weight: 5, match: path.startsWith('/whats-new') || path.startsWith('/featured') ? 'active' : undefined },
     { label: 'Latest', href: '/latest', weight: 10, match: path.startsWith('/latest') ? 'active' : undefined },
     { label: 'Members', href: '/members', weight: 20, match: path.startsWith('/members') ? 'active' : undefined },
   ];

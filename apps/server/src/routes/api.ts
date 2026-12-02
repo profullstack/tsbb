@@ -504,7 +504,7 @@ export function apiRoutes(services: Services) {
   return app;
 }
 
-function clampLimit(value: string | undefined, max = 100): number {
+export function clampLimit(value: string | undefined, max = 100): number {
   const parsed = Number.parseInt(value ?? '', 10);
   if (!Number.isFinite(parsed)) return 30;
   return Math.min(max, Math.max(1, parsed));
@@ -542,7 +542,7 @@ function flattenForum(node: {
   };
 }
 
-function flattenTopic(topic: {
+export function flattenTopic(topic: {
   id: number;
   slug: string;
   title: string;

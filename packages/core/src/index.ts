@@ -16,3 +16,5 @@ export * from './feed-parser.ts';
 export * from './feed-sources.ts';
 export { boardUrl, basePathOf } from '@tsbb/plugin-api';
 export * from './bridge.ts';
+export * from './community.ts';
+export * from './conversations.ts';

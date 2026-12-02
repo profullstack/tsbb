@@ -1,12 +1,17 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { html } from 'hono/html';
-import { now, run } from '@tsbb/db';
 import {
   ancestryOf,
   audit,
   breadcrumb,
   canEditPost,
+  CommunityError,
+  createPoll,
+  listPrefixes,
+  parsePollForm,
+  setTopicPrefix,
+  type TopicPrefix,
   createTopic,
   deletePost,
   editPost,
@@ -16,7 +21,6 @@ import {
   notifyNewPost,
   postById,
   PostError,
-  recountUser,
   reply,
   resolvePermissions,
   setSubscribed,
@@ -71,6 +75,8 @@ export function writeRoutes(services: Services) {
         submit: 'Post topic',
         cancelHref: `/f/${forum.slug}`,
         toolbar: await slot(c, services, 'composer:toolbar'),
+        prefixes: await listPrefixes(forum.id),
+        withPoll: permissions.canPoll,
       }),
     });
   });
@@ -87,7 +93,11 @@ export function writeRoutes(services: Services) {
     }
 
     const form = await c.req.parseBody();
+    const prefixes = await listPrefixes(forum.id);
     try {
+      // The poll is checked before the topic exists, so a bad poll never
+      // leaves a topic behind without one.
+      const poll = permissions.canPoll ? parsePollForm(form) : null;
       const { topic, post } = await createTopic({
         forum,
         viewer,
@@ -97,6 +107,9 @@ export function writeRoutes(services: Services) {
         ip: clientIp(c),
         bus: services.registry.bus,
       });
+      const prefixId = Number(form.prefixId ?? 0) || null;
+      if (prefixId) await setTopicPrefix(topic.id, forum.id, prefixId).catch(() => {});
+      if (poll) await createPoll(topic.id, poll);
       await notifyNewPost({ post, topic, viewer, baseUrl: services.baseUrl, bus: services.registry.bus });
       return c.redirect(`/t/${topic.slug}-${topic.id}`, 303);
     } catch (error) {
@@ -108,6 +121,9 @@ export function writeRoutes(services: Services) {
         cancelHref: `/f/${forum.slug}`,
         title: String(form.title ?? ''),
         body: String(form.body ?? ''),
+        prefixes,
+        withPoll: permissions.canPoll,
+        form,
       });
     }
   });
@@ -280,36 +296,7 @@ export function writeRoutes(services: Services) {
     return c.redirect(topic ? `/t/${topic.slug}-${topic.id}` : '/', 303);
   });
 
-  // --- Reactions and subscriptions ---------------------------------------
-
-  app.post('/p/:id/react', async (c) => {
-    const viewer = c.get('viewer');
-    if (!viewer.user) return c.redirect('/login', 302);
-    const post = await postById(Number(c.req.param('id')));
-    if (!post) return c.notFound();
-
-    // A second press removes the reaction, so the same control both adds and
-    // withdraws it — one button, no separate "unlike".
-    const existing = await run(
-      "DELETE FROM reactions WHERE post_id = ? AND user_id = ? AND kind = 'like' RETURNING post_id",
-      [post.id, viewer.user.id],
-    );
-    if (existing.rows.length === 0) {
-      await run(
-        "INSERT INTO reactions (post_id, user_id, kind, created_at) VALUES (?, ?, 'like', ?)",
-        [post.id, viewer.user.id, now()],
-      );
-      await services.registry.bus.emit('reaction:added', {
-        postId: post.id,
-        userId: viewer.user.id,
-        kind: 'like',
-      });
-    }
-    if (post.userId) await recountUser(post.userId);
-
-    const topic = await topicById(post.topicId, true);
-    return c.redirect(topic ? `/t/${topic.slug}-${topic.id}/p/${post.id}#p${post.id}` : '/', 303);
-  });
+  // Reactions moved to routes/community.ts, which offers the full set.
 
   // --- Mark read ----------------------------------------------------------
   // A marker per forum, not a row per topic, so both are a handful of writes
@@ -371,6 +358,12 @@ interface ComposerOptions {
   withReason?: boolean;
   error?: string;
   toolbar?: string;
+  /** Thread prefixes offered in this forum; a select appears when there are any. */
+  prefixes?: TopicPrefix[];
+  /** Offer the poll fields (new topics, with the forum's poll permission). */
+  withPoll?: boolean;
+  /** The submitted form, to refill the prefix and poll fields after an error. */
+  form?: Record<string, unknown>;
 }
 
 function composerPage(
@@ -387,15 +380,29 @@ function composerPage(
         <form method="post" action="${options.action}" class="composer">
           ${options.replyTo ? html`<input type="hidden" name="replyTo" value="${options.replyTo}" />` : ''}
           ${options.withTitle
-            ? html`<div class="field">
-                <label class="label" for="title">Title</label>
-                <input class="input" id="title" name="title" required maxlength="160" value="${options.title ?? ''}" />
+            ? html`<div class="row composer-title-row">
+                ${options.prefixes?.length
+                  ? html`<div class="field">
+                      <label class="label" for="prefixId">Prefix</label>
+                      <select class="select" id="prefixId" name="prefixId">
+                        <option value="">None</option>
+                        ${options.prefixes.map(
+                          (p) => html`<option value="${p.id}" ${String(options.form?.prefixId ?? '') === String(p.id) ? 'selected' : ''}>${p.label}</option>`,
+                        )}
+                      </select>
+                    </div>`
+                  : ''}
+                <div class="field grow">
+                  <label class="label" for="title">Title</label>
+                  <input class="input" id="title" name="title" required maxlength="160" value="${options.title ?? ''}" />
+                </div>
               </div>`
             : ''}
           ${options.toolbar ? html`<div class="composer-toolbar">${trusted(options.toolbar)}</div>` : ''}
           <label class="sr-only" for="body">Message</label>
           <textarea class="textarea mono" id="body" name="body" required rows="14"
             placeholder="Write your message. ${format === 'bbcode' ? 'BBCode' : 'Markdown'} is supported.">${options.body ?? ''}</textarea>
+          ${options.withPoll ? pollFields(options.form) : ''}
           ${options.withReason
             ? html`<div class="field" style="margin-top:.75rem">
                 <label class="label" for="reason">Reason for editing (optional)</label>
@@ -427,12 +434,44 @@ async function composerError(
   error: unknown,
   options: Omit<ComposerOptions, 'settings'>,
 ) {
-  const message =
-    error instanceof PostError ? error.message : 'Something went wrong saving that. Try again.';
-  if (!(error instanceof PostError)) console.error('[write]', error);
+  const known = error instanceof PostError || error instanceof CommunityError;
+  const message = known ? (error as Error).message : 'Something went wrong saving that. Try again.';
+  if (!known) console.error('[write]', error);
   return render(c, services, {
     title: options.heading,
-    status: error instanceof PostError ? 400 : 500,
+    status: known ? 400 : 500,
     body: composerPage(c, services, { ...options, settings: c.get('settings'), error: message }),
   });
+}
+
+/**
+ * The optional poll, folded away in a <details> so a topic without one costs
+ * the author nothing. Opened already when the form comes back with a poll in it.
+ */
+function pollFields(form?: Record<string, unknown>) {
+  const question = String(form?.pollQuestion ?? '');
+  const options = String(form?.pollOptions ?? '');
+  return html`<details class="composer-poll" ${question || options ? 'open' : ''}>
+    <summary>Add a poll</summary>
+    <div class="stack">
+      <div class="field">
+        <label class="label" for="pollQuestion">Question</label>
+        <input class="input" id="pollQuestion" name="pollQuestion" maxlength="200" value="${question}" />
+      </div>
+      <div class="field">
+        <label class="label" for="pollOptions">Options, one per line (2 to 20)</label>
+        <textarea class="textarea" id="pollOptions" name="pollOptions" rows="4">${options}</textarea>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label class="label" for="pollMaxChoices">Choices per voter</label>
+          <input class="input" id="pollMaxChoices" name="pollMaxChoices" type="number" min="1" max="20" value="${String(form?.pollMaxChoices ?? '1')}" />
+        </div>
+        <div class="field">
+          <label class="label" for="pollDays">Close after (days, blank = never)</label>
+          <input class="input" id="pollDays" name="pollDays" type="number" min="0" max="365" value="${String(form?.pollDays ?? '')}" />
+        </div>
+      </div>
+    </div>
+  </details>`;
 }
