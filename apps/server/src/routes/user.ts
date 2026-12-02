@@ -12,6 +12,8 @@ import {
   mintToken,
   NOTIFICATION_LABELS,
   rankFor,
+  TROPHIES,
+  trophiesFor,
   revokeToken,
   signatureGate,
   unreadCount,
@@ -29,6 +31,7 @@ import {
   Alert,
   Avatar,
   Badge,
+  TrophyList,
   Button,
   Card,
   CardContent,
@@ -95,6 +98,7 @@ export function userRoutes(services: Services) {
     ]);
 
     const gate = signatureGate(profile, settings);
+    const trophies = trophiesFor(profile);
     const tabs = await slot(c, services, 'profile:tabs', { profile });
 
     const body = html`
@@ -112,7 +116,8 @@ export function userRoutes(services: Services) {
           <div class="profile-stats">
             <div class="profile-stat"><strong>${profile.postCount}</strong><span>posts</span></div>
             <div class="profile-stat"><strong>${profile.topicCount}</strong><span>topics</span></div>
-            <div class="profile-stat"><strong>${profile.reactionCount}</strong><span>reactions</span></div>
+            <div class="profile-stat"><strong>${profile.reactionCount}</strong><span>reaction score</span></div>
+            <div class="profile-stat"><a href="#trophies"><strong>${trophies.points}</strong><span>trophy points</span></a></div>
             <div class="profile-stat">
               <strong>${new Date(profile.createdAt).toISOString().slice(0, 10)}</strong><span>joined</span>
             </div>
@@ -136,6 +141,15 @@ export function userRoutes(services: Services) {
             </div>
           </div>`
         : ''}
+      <div id="trophies">${Card(
+        html`${CardHeader('Trophies', {
+          description: html`${trophies.earned.length} of ${TROPHIES.length} earned · <a href="/trophies">how they are earned</a>`,
+        })}
+        ${CardContent(
+          trophies.earned.length ? TrophyList(trophies.earned) : html`<p class="small muted">No trophies yet.</p>`,
+        )}`,
+        { class: 'profile-trophies' },
+      )}</div>
       ${Card(html`${CardHeader(`Topics by ${profile.username}`)}
         ${CardContent(
           topics.length ? topics.map((t) => TopicRow(t)) : Empty('No topics yet'),

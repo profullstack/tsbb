@@ -24,6 +24,8 @@ export interface TopicRow {
   moved_to_id: number | null;
   bumped_at: number;
   created_at: number;
+  prefix_id?: number | null;
+  featured_at?: number | null;
 }
 
 export function toTopic(row: TopicRow): Topic {
@@ -38,6 +40,9 @@ export function toTopic(row: TopicRow): Topic {
     isHidden: row.is_hidden === 1,
     isDeleted: row.is_deleted === 1,
     isSolved: row.is_solved === 1,
+    solvedPostId: row.solved_post_id ?? null,
+    prefixId: row.prefix_id ?? null,
+    featuredAt: row.featured_at ?? null,
     viewCount: row.view_count,
     replyCount: row.reply_count,
     firstPostId: row.first_post_id,
@@ -74,6 +79,8 @@ export interface TopicListItem extends Topic {
   lastPosterId: Id | null;
   unread: boolean;
   hasPoll: boolean;
+  prefixLabel: string | null;
+  prefixTone: string | null;
 }
 
 export interface ListTopicsOptions {
@@ -85,21 +92,24 @@ export interface ListTopicsOptions {
   viewerId?: Id | null;
   includeHidden?: boolean;
   order?: 'recent' | 'created' | 'replies';
+  /** Only topics carrying this thread prefix. */
+  prefixId?: Id;
+  /** Only featured topics, most recently featured first. */
+  featured?: boolean;
+  /** Only topics this viewer has not read (needs viewerId). */
+  unreadOnly?: boolean;
 }
 
-export async function listTopics(options: ListTopicsOptions = {}): Promise<TopicListItem[]> {
-  const where: string[] = [];
+/** The WHERE clauses every topic list shares, so the list and its count cannot disagree. */
+function topicFilters(options: ListTopicsOptions): { where: string[]; args: unknown[] } | null {
+  const where: string[] = [options.includeHidden ? 't.is_deleted = 0' : visibleTopic('t')];
   const args: unknown[] = [];
-
-  if (!options.includeHidden) where.push(visibleTopic('t'));
-  else where.push('t.is_deleted = 0');
-
   if (options.forumId !== undefined) {
     where.push('t.forum_id = ?');
     args.push(options.forumId);
   }
   if (options.forumIds) {
-    if (!options.forumIds.length) return [];
+    if (!options.forumIds.length) return null;
     where.push(`t.forum_id IN (${options.forumIds.map(() => '?').join(',')})`);
     args.push(...options.forumIds);
   }
@@ -107,16 +117,36 @@ export async function listTopics(options: ListTopicsOptions = {}): Promise<Topic
     where.push('t.user_id = ?');
     args.push(options.userId);
   }
+  if (options.prefixId !== undefined) {
+    where.push('t.prefix_id = ?');
+    args.push(options.prefixId);
+  }
+  if (options.featured) where.push('t.featured_at IS NOT NULL');
+  return { where, args };
+}
 
-  const order =
-    options.order === 'created'
+export async function listTopics(options: ListTopicsOptions = {}): Promise<TopicListItem[]> {
+  const filters = topicFilters(options);
+  if (!filters) return [];
+  const { where, args } = filters;
+  if (options.unreadOnly) {
+    if (options.viewerId == null) return [];
+    where.push(`(${UNREAD_PREDICATE})`);
+  }
+
+  const order = options.featured
+    ? 't.featured_at DESC'
+    : options.order === 'created'
       ? 't.created_at DESC'
       : options.order === 'replies'
         ? 't.reply_count DESC'
         : 't.bumped_at DESC';
 
   // Announcements and stickies float, in that order, then the chosen sort.
-  const kindRank = `CASE t.kind WHEN 'global' THEN 0 WHEN 'announcement' THEN 1 WHEN 'sticky' THEN 2 ELSE 3 END`;
+  // Not on the featured or unread lists, which are about what to read next.
+  const kindRank = options.featured || options.unreadOnly
+    ? ''
+    : `CASE t.kind WHEN 'global' THEN 0 WHEN 'announcement' THEN 1 WHEN 'sticky' THEN 2 ELSE 3 END, `;
 
   const viewerId = options.viewerId ?? null;
   const rows = await all<TopicRow & {
@@ -127,19 +157,23 @@ export async function listTopics(options: ListTopicsOptions = {}): Promise<Topic
     last_poster_name: string | null;
     is_unread: number;
     poll_id: number | null;
+    prefix_label: string | null;
+    prefix_tone: string | null;
   }>(
     `SELECT t.*, ua.username AS author_name, ul.username AS last_poster_name,
             ua.email AS author_email, ua.avatar_kind AS author_avatar_kind,
             ua.avatar_url AS author_avatar_url,
-            (${UNREAD_PREDICATE}) AS is_unread, pl.id AS poll_id
+            (${UNREAD_PREDICATE}) AS is_unread, pl.id AS poll_id,
+            px.label AS prefix_label, px.tone AS prefix_tone
        FROM topics t
+       LEFT JOIN topic_prefixes px ON px.id = t.prefix_id
        LEFT JOIN users ua ON ua.id = t.user_id
        LEFT JOIN users ul ON ul.id = t.last_poster_id
        LEFT JOIN topic_reads tr ON tr.topic_id = t.id AND tr.user_id = ?
        LEFT JOIN forum_reads fr ON fr.forum_id = t.forum_id AND fr.user_id = ?
        LEFT JOIN polls pl ON pl.topic_id = t.id
       WHERE ${where.join(' AND ')}
-      ORDER BY ${kindRank}, ${order}
+      ORDER BY ${kindRank}${order}
       LIMIT ? OFFSET ?`,
     [viewerId, viewerId, ...args, options.limit ?? 30, options.offset ?? 0] as never,
   );
@@ -159,25 +193,15 @@ export async function listTopics(options: ListTopicsOptions = {}): Promise<Topic
     // disagree about what unread means.
     unread: viewerId !== null && Number(row.is_unread) === 1,
     hasPoll: row.poll_id !== null,
+    prefixLabel: row.prefix_label ?? null,
+    prefixTone: row.prefix_tone ?? null,
   }));
 }
 
 export async function countTopics(options: ListTopicsOptions = {}): Promise<number> {
-  const where: string[] = [options.includeHidden ? 't.is_deleted = 0' : visibleTopic('t')];
-  const args: unknown[] = [];
-  if (options.forumId !== undefined) {
-    where.push('t.forum_id = ?');
-    args.push(options.forumId);
-  }
-  if (options.forumIds) {
-    if (!options.forumIds.length) return 0;
-    where.push(`t.forum_id IN (${options.forumIds.map(() => '?').join(',')})`);
-    args.push(...options.forumIds);
-  }
-  if (options.userId !== undefined) {
-    where.push('t.user_id = ?');
-    args.push(options.userId);
-  }
+  const filters = topicFilters(options);
+  if (!filters) return 0;
+  const { where, args } = filters;
   const row = await one<{ n: number }>(
     `SELECT COUNT(*) AS n FROM topics t WHERE ${where.join(' AND ')}`,
     args as never,

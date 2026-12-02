@@ -53,7 +53,8 @@ Open <http://localhost:3000>, put in your email address, and click the link.
 | | |
 |---|---|
 | **Forums** | A tree of categories and forums, nested as deep as you like, with per-group permissions on every node. |
-| **Topics and posts** | Markdown *and* BBCode, quoting, editing with revision history, reactions, sticky and announcement topics, locking, polls, attachments. |
+| **Topics and posts** | Markdown *and* BBCode, quoting, editing with revision history, six reactions (Like, Love, Haha, Wow, Sad, Angry), thread prefixes, sticky and announcement topics, locking, featured topics, polls with results bars, question threads with a marked solution, attachments. |
+| **Community** | What's new (your unread topics), bookmarks, private multi-member conversations, member reports into the moderation queue, trophies and trophy points, reaction score. All script-free. |
 | **People** | Magic-link sign-in, passkeys, groups, ranks earned by post count, profiles, avatars, signatures. |
 | **Notifications** | Replies to topics you follow, mentions, quotes, private messages — in an inbox and by email, batched so six replies are one message. |
 | **Moderation** | Reports, a moderation log, warnings, bans by pattern, hidden vs deleted as separate states with separate owners. |

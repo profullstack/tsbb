@@ -308,7 +308,8 @@ function UserMenu(user: User, isAdmin: boolean) {
     <div class="dropdown-content">
       <div class="dropdown-label">${user.displayName ?? user.username}</div>
       <a class="dropdown-item" href="/u/${user.username}">Profile</a>
-      <a class="dropdown-item" href="/messages">Messages</a>
+      <a class="dropdown-item" href="/messages">Conversations</a>
+      <a class="dropdown-item" href="/bookmarks">Bookmarks</a>
       <a class="dropdown-item" href="/settings">Settings</a>
       ${isAdmin
         ? html`<div class="dropdown-separator"></div>

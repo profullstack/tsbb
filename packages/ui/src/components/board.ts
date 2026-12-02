@@ -80,6 +80,15 @@ export interface TopicRowItem extends Topic {
   lastPosterName: string | null;
   unread: boolean;
   hasPoll: boolean;
+  prefixLabel?: string | null;
+  prefixTone?: string | null;
+}
+
+/** A thread prefix as a badge. The tone is one of the badge variants; anything else falls back. */
+export function PrefixBadge(label: string | null | undefined, tone?: string | null) {
+  if (!label) return '';
+  const variants = ['secondary', 'success', 'warning', 'destructive', 'outline', 'staff'];
+  return html`<span class="topic-prefix">${Badge(label, (variants.includes(tone ?? '') ? tone : 'secondary') as never)}</span>`;
 }
 
 export function TopicRow(topic: TopicRowItem) {
@@ -103,8 +112,9 @@ export function TopicRow(topic: TopicRowItem) {
         ${topic.isLocked ? Badge(html`${IconLock()} Locked`, 'outline') : ''}
         ${topic.isSolved ? Badge(html`${IconCheck()} Solved`, 'success') : ''}
         ${topic.hasPoll ? Badge('Poll', 'secondary') : ''}
+        ${topic.featuredAt ? Badge('★ Featured', 'warning') : ''}
       </span>
-      <a class="topic-title" href="/t/${topic.slug}-${topic.id}">${topic.title}</a>
+      ${PrefixBadge(topic.prefixLabel, topic.prefixTone)}<a class="topic-title" href="/t/${topic.slug}-${topic.id}">${topic.title}</a>
       <div class="topic-sub">
         ${topic.authorName
           ? html`<a href="/u/${topic.authorName}">${topic.authorName}</a><span class="dot" aria-hidden="true"></span>`
@@ -151,6 +161,12 @@ export interface PostView {
   isSolution: boolean;
   reactionCount: number;
   viewerReacted: boolean;
+  /** Per-kind counts, most given first, and the kind this viewer gave. */
+  reactions?: ReactionTally;
+  /** Whether the viewer has bookmarked this post. */
+  bookmarked?: boolean;
+  /** Whether the viewer may mark (or unmark) this post as the topic's solution. */
+  canMarkSolution?: boolean;
   author: PostAuthorView | null;
   canEdit: boolean;
   canDelete: boolean;
@@ -215,26 +231,35 @@ export function PostArticle(options: {
 
       <div class="post-body">${trusted(post.bodyHtml)}</div>
 
+      ${post.isSolution ? html`<div class="solution-banner">${IconCheck()} Marked as the solution</div>` : ''}
       ${post.signatureHtml ? html`<div class="post-signature">${trusted(post.signatureHtml)}</div>` : ''}
 
       <div class="post-footer">
         <div class="post-actions">
-          ${viewer.user
-            ? html`<form action="/p/${post.id}/react" method="post">
-                  <button class="${post.viewerReacted ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm'}" type="submit">
-                    ♥ ${post.reactionCount > 0 ? post.reactionCount : ''}
-                  </button>
-                </form>
-                ${canReply
-                  ? html`<a class="btn btn-ghost btn-sm" href="/t/${topicSlug}-${topicId}/reply?to=${post.id}">${IconReply()} Reply</a>
-                      <a class="btn btn-ghost btn-sm" href="/t/${topicSlug}-${topicId}/reply?quote=${post.id}">${IconQuote()} Quote</a>`
-                  : ''}`
-            : post.reactionCount > 0
-              ? html`<span class="btn btn-ghost btn-sm" aria-disabled="true">♥ ${post.reactionCount}</span>`
-              : ''}
+          ${ReactionBar(post, viewer)}
+          ${viewer.user && canReply
+            ? html`<a class="btn btn-ghost btn-sm" href="/t/${topicSlug}-${topicId}/reply?to=${post.id}">${IconReply()} Reply</a>
+                <a class="btn btn-ghost btn-sm" href="/t/${topicSlug}-${topicId}/reply?quote=${post.id}">${IconQuote()} Quote</a>`
+            : ''}
         </div>
         <div class="post-actions">
           ${trusted(post.slots?.footer)}
+          ${post.canMarkSolution
+            ? html`<form action="/p/${post.id}/solution" method="post">
+                <button class="${post.isSolution ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm'}" type="submit"
+                  title="${post.isSolution ? 'Unmark as the solution' : 'Mark this post as the answer'}">
+                  ${IconCheck()} ${post.isSolution ? 'Solution' : 'Mark solution'}
+                </button>
+              </form>`
+            : ''}
+          ${viewer.user
+            ? html`<form action="/p/${post.id}/bookmark" method="post">
+                <button class="${post.bookmarked ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm'}" type="submit"
+                  aria-pressed="${post.bookmarked ? 'true' : 'false'}">
+                  ${post.bookmarked ? '🔖 Bookmarked' : '🔖 Bookmark'}
+                </button>
+              </form>`
+            : ''}
           ${post.canEdit ? html`<a class="btn btn-ghost btn-sm" href="/p/${post.id}/edit">Edit</a>` : ''}
           ${post.canDelete
             ? html`<form action="/p/${post.id}/delete" method="post">
@@ -274,4 +299,144 @@ export function ReadBar(options: {
     </span>
     <button class="btn btn-outline btn-sm" type="submit">${options.label}</button>
   </form>`;
+}
+
+export interface ReactionTally {
+  counts: Array<{ kind: string; emoji: string; label: string; count: number }>;
+  total: number;
+  viewerKind: string | null;
+}
+
+/** One reaction a board offers. The list itself is core's REACTIONS. */
+export interface ReactionChoice {
+  kind: string;
+  emoji: string;
+  label: string;
+}
+
+let reactionChoices: readonly ReactionChoice[] = [{ kind: 'like', emoji: '👍', label: 'Like' }];
+
+/** Set once at boot from core's REACTIONS, so the picker and the server agree on what exists. */
+export function setReactionChoices(choices: readonly ReactionChoice[]) {
+  reactionChoices = choices;
+}
+
+/**
+ * XenForo-style reactions with no script: the tally, then a <details> picker
+ * whose buttons all submit one form with a different `kind`. Pressing the
+ * reaction you already gave takes it back.
+ */
+export function ReactionBar(
+  post: Pick<PostView, 'id' | 'reactionCount' | 'viewerReacted' | 'reactions'>,
+  viewer: Viewer,
+) {
+  const tally: ReactionTally = post.reactions ?? {
+    counts: post.reactionCount ? [{ ...reactionChoices[0]!, count: post.reactionCount }] : [],
+    total: post.reactionCount,
+    viewerKind: post.viewerReacted ? 'like' : null,
+  };
+  const mine = reactionChoices.find((r) => r.kind === tally.viewerKind) ?? null;
+  const summary = tally.total
+    ? html`<span class="reaction-tally" title="${tally.counts.map((c) => `${c.label} ${c.count}`).join(', ')}">
+        ${tally.counts.slice(0, 3).map((c) => html`<span class="reaction-emoji" aria-hidden="true">${c.emoji}</span>`)}
+        <span class="reaction-total">${formatCount(tally.total)}</span>
+        <span class="sr-only">${tally.counts.map((c) => `${c.count} ${c.label}`).join(', ')}</span>
+      </span>`
+    : '';
+  if (!viewer.user) return summary;
+  return html`${summary}<details class="reaction-picker">
+      <summary class="${mine ? 'btn btn-secondary btn-sm' : 'btn btn-ghost btn-sm'}">
+        ${mine ? html`${mine.emoji} ${mine.label}` : html`👍 React`}
+      </summary>
+      <form class="reaction-menu" action="/p/${post.id}/react" method="post">
+        ${reactionChoices.map(
+          (r) => html`<button class="${r.kind === tally.viewerKind ? 'reaction-option is-mine' : 'reaction-option'}"
+              type="submit" name="kind" value="${r.kind}" title="${r.label}" aria-label="${r.label}">${r.emoji}</button>`,
+        )}
+      </form>
+    </details>`;
+}
+
+export interface PollCardView {
+  id: number;
+  question: string;
+  maxChoices: number;
+  closed: boolean;
+  closesAt: number | null;
+  changeVote: boolean;
+  options: Array<{ id: number; label: string; votes: number; percent: number }>;
+  voters: number;
+  viewerVotes: Set<number>;
+}
+
+/**
+ * A poll above the opening post. A member who has not voted sees the ballot; a
+ * member who has, a guest, or anyone once it closes sees the results. Bars are
+ * <progress> elements, because the board's CSP forbids inline style attributes.
+ */
+export function PollCard(poll: PollCardView, options: { action: string; canVote: boolean; showBallot: boolean }) {
+  const voted = poll.viewerVotes.size > 0;
+  const multiple = poll.maxChoices > 1;
+  const ballot = options.canVote && !poll.closed && options.showBallot;
+  return html`<section class="card poll" id="poll" aria-label="Poll">
+    <div class="card-header">
+      <div>
+        <div class="card-title"><span class="badge badge-secondary">Poll</span> ${poll.question}</div>
+        <div class="card-description">
+          ${poll.voters} ${poll.voters === 1 ? 'voter' : 'voters'}${multiple ? ` · pick up to ${poll.maxChoices}` : ''}${poll.closed
+            ? ' · closed'
+            : poll.closesAt
+              ? html` · closes ${TimeAgo(poll.closesAt)}`
+              : ''}
+        </div>
+      </div>
+    </div>
+    <div class="card-content">
+      ${ballot
+        ? html`<form class="poll-ballot stack" method="post" action="${options.action}">
+            ${poll.options.map(
+              (o) => html`<label class="poll-choice">
+                <input type="${multiple ? 'checkbox' : 'radio'}" name="option" value="${o.id}"
+                  ${poll.viewerVotes.has(o.id) ? 'checked' : ''} />
+                <span>${o.label}</span>
+              </label>`,
+            )}
+            <div class="row">
+              <button class="btn btn-sm" type="submit">${voted ? 'Change vote' : 'Vote'}</button>
+              <a class="btn btn-ghost btn-sm" href="?results=1#poll">Show results</a>
+            </div>
+          </form>`
+        : html`<div class="poll-results stack">
+            ${poll.options.map(
+              (o) => html`<div class="${poll.viewerVotes.has(o.id) ? 'poll-result is-mine' : 'poll-result'}">
+                <div class="row-between small"><span>${o.label}${poll.viewerVotes.has(o.id) ? ' ✓' : ''}</span>
+                  <span class="muted">${o.votes} · ${o.percent}%</span></div>
+                <progress class="poll-bar" max="100" value="${o.percent}">${o.percent}%</progress>
+              </div>`,
+            )}
+            ${options.canVote && !poll.closed && (poll.changeVote || !voted)
+              ? html`<div><a class="btn btn-ghost btn-sm" href="?vote=1#poll">${voted ? 'Change vote' : 'Vote'}</a></div>`
+              : ''}
+          </div>`}
+    </div>
+  </section>`;
+}
+
+export interface TrophyView {
+  id: string;
+  title: string;
+  description: string;
+  points: number;
+}
+
+/** Trophies as a list. With `earned`, the ones not yet earned are drawn dimmed. */
+export function TrophyList(trophies: TrophyView[], earned?: Set<string>) {
+  return html`<ul class="trophy-list">
+    ${trophies.map(
+      (t) => html`<li class="${!earned || earned.has(t.id) ? 'trophy earned' : 'trophy'}">
+        <span class="trophy-points" title="${t.points} trophy ${t.points === 1 ? 'point' : 'points'}">${t.points}</span>
+        <div><strong>🏆 ${t.title}</strong><div class="tiny muted">${t.description}</div></div>
+      </li>`,
+    )}
+  </ul>`;
 }

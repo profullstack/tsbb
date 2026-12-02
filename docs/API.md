@@ -69,6 +69,23 @@ Needs a token, and the same permissions the member has on the page.
 | `POST /api/v1/read` | Mark every topic on the board read |
 | `POST /api/v1/forums/{slug}/read` | Mark every topic in one forum, and its subforums, read |
 
+### Community (0.17.0)
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/reactions` | The reactions this board offers: `like`, `love`, `haha`, `wow`, `sad`, `angry` |
+| `POST /api/v1/posts/{id}/react` | `{ "kind": "love" }`. One reaction per member: the same kind again takes it back, another replaces it. Answers `{ postId, reaction }` |
+| `POST /api/v1/posts/{id}/bookmark` | Toggle a bookmark, optional `{ "note": "…" }`. Answers `{ postId, bookmarked }` |
+| `GET /api/v1/bookmarks` | Your bookmarks, newest first |
+| `GET /api/v1/whats-new` | Your unread topics (a guest gets the latest) |
+| `GET /api/v1/featured` | Topics moderators featured |
+| `GET /api/v1/topics/{id}/poll` | The topic's poll with counts and your votes |
+| `POST /api/v1/topics/{id}/poll` | `{ "options": [3] }` casts or changes your vote |
+| `GET /api/v1/users/{username}/trophies` | Earned trophies and trophy points (public) |
+| `GET /api/v1/conversations` | Your private conversations |
+
+Topics in these lists carry `prefix` (the thread prefix label, or null) and `featuredAt`.
+
 A refused post answers 400 with the board's own reason — `too_short`,
 `flooding`, and so on — rather than a generic failure, so a client can say what
 went wrong.

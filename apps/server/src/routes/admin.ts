@@ -25,6 +25,11 @@ import {
   updateForum,
   updateState,
   userByUsername,
+  addPrefix,
+  CommunityError,
+  deletePrefix,
+  listPrefixes,
+  PREFIX_TONES,
 } from '@tsbb/core';
 import { escapeHtml } from '@tsbb/markup';
 import type { SettingSpec } from '@tsbb/plugin-api';
@@ -410,6 +415,7 @@ export function adminRoutes(services: Services) {
     const forum = await forumById(Number(c.req.param('id')));
     if (!forum) return c.notFound();
     const sources = forum.kind === 'forum' ? await listFeedSources(forum.id) : [];
+    const prefixes = forum.kind === 'forum' ? await listPrefixes(forum.id) : [];
     const viewer = c.get('viewer');
     const notice = c.req.query('notice');
     const problem = c.req.query('error');
@@ -455,6 +461,7 @@ export function adminRoutes(services: Services) {
               ${forum.kind === 'forum' ? memberPostingField(forum.memberPosting) : ''}
               <div>${Button('Save', { type: 'submit' })}</div>
             </form>`)}`)}
+          ${forum.kind === 'forum' ? prefixCard(forum.id, prefixes) : ''}
           ${forum.kind === 'forum'
             ? html`${Card(html`${CardHeader('Feeds that fill this forum', {
                   description:
@@ -599,6 +606,32 @@ export function adminRoutes(services: Services) {
     if (!source || source.forumId !== id) return c.notFound();
     await deleteFeedSource(source.id);
     return c.redirect(`/admin/forums/${id}`, 303);
+  });
+
+  // --- Thread prefixes ----------------------------------------------------
+  // A forum's own prefixes; "every forum" makes one board-wide instead.
+
+  app.post('/admin/forums/:id/prefixes', async (c) => {
+    const forum = await forumById(Number(c.req.param('id')));
+    if (!forum) return c.notFound();
+    const form = await c.req.parseBody();
+    try {
+      await addPrefix({
+        forumId: form.everywhere ? null : forum.id,
+        label: String(form.label ?? ''),
+        tone: String(form.tone ?? 'secondary'),
+      });
+    } catch (error) {
+      if (!(error instanceof CommunityError)) throw error;
+      return c.redirect(`/admin/forums/${forum.id}?error=${encodeURIComponent(error.message)}`, 303);
+    }
+    return c.redirect(`/admin/forums/${forum.id}?notice=${encodeURIComponent('Prefix added.')}`, 303);
+  });
+
+  app.post('/admin/forums/:id/prefixes/:prefixId/delete', async (c) => {
+    const forumId = Number(c.req.param('id'));
+    await deletePrefix(Number(c.req.param('prefixId')));
+    return c.redirect(`/admin/forums/${forumId}?notice=${encodeURIComponent('Prefix removed.')}`, 303);
   });
 
   app.post('/admin/forums/:id/delete', async (c) => {
@@ -848,7 +881,9 @@ export function adminRoutes(services: Services) {
                     <thead><tr><th>What</th><th>Reason</th><th>By</th><th>When</th><th></th></tr></thead>
                     <tbody>${reports.map(
                       (report) => html`<tr>
-                        <td>${report.target_type} #${report.target_id}</td>
+                        <td>${report.target_type === 'post'
+                          ? html`<a href="/p/${report.target_id}">post #${report.target_id}</a>`
+                          : html`${report.target_type} #${report.target_id}`}</td>
                         <td>${report.reason}${report.detail ? html`<div class="tiny muted">${report.detail}</div>` : ''}</td>
                         <td>${report.reporter ?? 'a guest'}</td>
                         <td>${TimeAgo(report.created_at)}</td>
@@ -1112,4 +1147,37 @@ function pluginField(spec: SettingSpec, value: unknown) {
         ${spec.help ? html`<div class="field-hint">${spec.help}</div>` : ''}
       </div>`;
   }
+}
+
+function prefixCard(forumId: number, prefixes: Awaited<ReturnType<typeof listPrefixes>>) {
+  return Card(html`${CardHeader('Thread prefixes', {
+    description: 'Labels such as Question, Guide or Solved that a topic starter picks when posting, and readers filter by.',
+  })}
+    ${CardContent(html`
+      ${prefixes.length
+        ? html`<div class="row">${prefixes.map(
+            (p) => html`<form method="post" action="/admin/forums/${forumId}/prefixes/${p.id}/delete" class="row">
+              ${Badge(p.label, p.tone as never)}${p.forumId === null ? html`<span class="tiny muted">every forum</span>` : ''}
+              ${Button('Remove', { type: 'submit', variant: 'ghost', size: 'sm' })}
+            </form>`,
+          )}</div>`
+        : html`<p class="small muted">No prefixes yet.</p>`}
+      <form method="post" action="/admin/forums/${forumId}/prefixes" class="row">
+        <div class="field">
+          <label class="label" for="prefixLabel">Label</label>
+          <input class="input" id="prefixLabel" name="label" required maxlength="32" />
+        </div>
+        <div class="field">
+          <label class="label" for="prefixTone">Colour</label>
+          <select class="select" id="prefixTone" name="tone">
+            ${PREFIX_TONES.map((t) => html`<option value="${t}">${t}</option>`)}
+          </select>
+        </div>
+        <div class="checkbox-row">
+          <input type="checkbox" id="everywhere" name="everywhere" />
+          <div><label for="everywhere">Every forum</label></div>
+        </div>
+        ${Button('Add prefix', { type: 'submit', size: 'sm' })}
+      </form>
+    `)}`);
 }

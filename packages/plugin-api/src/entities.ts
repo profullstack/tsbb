@@ -72,6 +72,12 @@ export interface Topic {
   isHidden: boolean;
   isDeleted: boolean;
   isSolved: boolean;
+  /** The post marked as the answer, when the topic is solved. */
+  solvedPostId?: Id | null;
+  /** The thread prefix (a forum-defined label such as "Question"), if any. */
+  prefixId?: Id | null;
+  /** When a moderator featured the topic, or null. */
+  featuredAt?: Timestamp | null;
   viewCount: number;
   replyCount: number;
   firstPostId: Id | null;

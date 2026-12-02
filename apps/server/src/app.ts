@@ -20,6 +20,8 @@ import { mcpRoutes } from './routes/mcp.ts';
 import { userRoutes } from './routes/user.ts';
 import { authRoutes } from './routes/auth.ts';
 import { writeRoutes } from './routes/write.ts';
+import { communityRoutes } from './routes/community.ts';
+import { messageRoutes } from './routes/messages.ts';
 import { settingsRoutes } from './routes/settings.ts';
 
 export function createApp(registry: Registry, baseUrl: string): Hono<AppEnv> {
@@ -259,6 +261,8 @@ export function createApp(registry: Registry, baseUrl: string): Hono<AppEnv> {
   app.route('/', discoveryRoutes(services));
   app.route('/', discoverRoutes(services));
   app.route('/', boardsRoutes(services));
+  app.route('/', communityRoutes(services));
+  app.route('/', messageRoutes(services));
   app.route('/', writeRoutes(services));
   app.route('/', settingsRoutes(services));
   app.route('/', boardRoutes(services));

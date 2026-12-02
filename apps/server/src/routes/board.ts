@@ -28,6 +28,10 @@ import {
   isSubscribed,
   type Settings,
   boardUrl,
+  bookmarkedPostIds,
+  listPrefixes,
+  pollForTopic,
+  reactionSummaries,
 } from '@tsbb/core';
 import {
   Breadcrumb,
@@ -38,7 +42,9 @@ import {
   ForumRow,
   LinkButton,
   Pagination,
+  PollCard,
   PostArticle,
+  PrefixBadge,
   ReadBar,
   TopicRow,
   trusted,
@@ -47,6 +53,7 @@ import {
 import type { Post, User, Viewer } from '@tsbb/plugin-api';
 import { render, slot, type AppEnv, type Services } from '../context.ts';
 import { PLATFORM_CLAIM, PLATFORM_LEAD, PlatformGrid, PlatformIntro } from '../platform.ts';
+import { threadTools } from './community.ts';
 
 export function boardRoutes(services: Services) {
   const app = new Hono<AppEnv>();
@@ -61,9 +68,19 @@ export function boardRoutes(services: Services) {
     const above = await slot(c, services, 'board:above_categories');
     const below = await slot(c, services, 'board:below_categories');
     const stats = await boardStats();
+    const featured = tree.length
+      ? await listTopics({ forumIds: await visibleForumIds(viewer), featured: true, limit: 5, viewerId: viewer.user?.id ?? null })
+      : [];
 
     const body = html`${boardHero(settings, viewer)}
       ${trusted(above)}
+      ${featured.length
+        ? html`<section class="category featured-strip">
+            <div class="category-header"><h2 class="category-title">★ Featured</h2>
+              <a class="small" href="/featured">All featured</a></div>
+            ${Card(CardContent(featured.map((t) => TopicRow(t)), { flush: true }))}
+          </section>`
+        : ''}
       ${viewer.user && tree.length
         ? ReadBar({ unread: unreadInTree(tree), action: '/read', label: 'Mark all read', scope: 'on the board' })
         : ''}
@@ -154,6 +171,8 @@ export function boardRoutes(services: Services) {
     const perPage = Number(settings['topics.perPage'] ?? 30);
     const page = Math.max(1, Number(c.req.query('page') ?? 1));
     const viewerId = viewer.user?.id ?? null;
+    const prefixes = await listPrefixes(forum.id);
+    const prefixId = prefixes.find((p) => p.id === Number(c.req.query('prefix') ?? 0))?.id;
     const [topics, total, trail, unread] = await Promise.all([
       listTopics({
         forumId: forum.id,
@@ -161,8 +180,9 @@ export function boardRoutes(services: Services) {
         offset: (page - 1) * perPage,
         viewerId,
         includeHidden: permissions.canModerate,
+        prefixId,
       }),
-      countTopics({ forumId: forum.id, includeHidden: permissions.canModerate }),
+      countTopics({ forumId: forum.id, includeHidden: permissions.canModerate, prefixId }),
       breadcrumb(forum.id),
       // Subforums count too, because "mark this forum read" covers them.
       forumWithDescendants(forum.id).then((ids) => unreadTopicCounts(viewerId, ids)),
@@ -191,6 +211,14 @@ export function boardRoutes(services: Services) {
             scope: 'in this forum',
           })
         : ''}
+      ${prefixes.length
+        ? html`<nav class="tab-bar" aria-label="Filter by prefix">
+            ${LinkButton('All', `/f/${forum.slug}`, { size: 'sm', variant: prefixId ? 'ghost' : 'secondary' })}
+            ${prefixes.map((p) =>
+              LinkButton(p.label, `/f/${forum.slug}?prefix=${p.id}`, { size: 'sm', variant: prefixId === p.id ? 'secondary' : 'ghost' }),
+            )}
+          </nav>`
+        : ''}
       ${Card(
         CardContent(
           topics.length
@@ -206,7 +234,7 @@ export function boardRoutes(services: Services) {
           { flush: true },
         ),
       )}
-      ${Pagination(page, Math.ceil(total / perPage), (p) => `/f/${forum.slug}?page=${p}`)}
+      ${Pagination(page, Math.ceil(total / perPage), (p) => `/f/${forum.slug}?page=${p}${prefixId ? `&prefix=${prefixId}` : ''}`)}
       ${trusted(below)}`;
 
     return render(c, services, {
@@ -399,6 +427,16 @@ async function topicPage(c: Context<AppEnv>, services: Services) {
     includeHidden: permissions.canModerate,
   });
 
+  const postIds = posts.map((p) => p.id);
+  const [reactions, bookmarked, poll, prefixes] = await Promise.all([
+    reactionSummaries(postIds, viewer.user?.id ?? null),
+    bookmarkedPostIds(viewer.user?.id ?? null, postIds),
+    page === 1 ? pollForTopic(topic.id, viewer.user?.id ?? null) : Promise.resolve(null),
+    listPrefixes(forum.id),
+  ]);
+  const prefix = prefixes.find((p) => p.id === topic.prefixId) ?? null;
+  const isTopicAuthor = !!viewer.user && topic.userId === viewer.user.id;
+
   await recordView(topic.id, viewer.user?.id ?? null);
   if (viewer.user && topic.lastPostId) await markRead(topic.id, viewer.user.id, topic.lastPostId);
 
@@ -475,9 +513,12 @@ async function topicPage(c: Context<AppEnv>, services: Services) {
         editedAt: post.editedAt,
         editCount: post.editCount,
         isHidden: post.isHidden,
-        isSolution: false,
+        isSolution: topic.solvedPostId === post.id,
         reactionCount: post.reactionCount,
         viewerReacted: post.viewerReacted,
+        reactions: reactions.get(post.id),
+        bookmarked: bookmarked.has(post.id),
+        canMarkSolution: post.id !== topic.firstPostId && (isTopicAuthor || permissions.canModerate),
         author: author
           ? { ...author, rank: (await rankFor(author))?.title ?? null }
           : null,
@@ -517,11 +558,13 @@ async function topicPage(c: Context<AppEnv>, services: Services) {
     ])}
     <div class="topic-head">
       <div>
-        <h1 class="topic-heading">${topic.title}</h1>
+        <h1 class="topic-heading">${PrefixBadge(prefix?.label, prefix?.tone)}${topic.title}</h1>
         <div class="topic-head-meta">
           <span>${topic.replyCount} ${topic.replyCount === 1 ? 'reply' : 'replies'}</span>
           <span class="dot" aria-hidden="true"></span>
           <span>${topic.viewCount} views</span>
+          ${topic.featuredAt ? html`<span class="dot" aria-hidden="true"></span><span>★ Featured</span>` : ''}
+          ${topic.isSolved ? html`<span class="dot" aria-hidden="true"></span><span>✓ Solved</span>` : ''}
         </div>
       </div>
       <div class="row">
@@ -538,6 +581,15 @@ async function topicPage(c: Context<AppEnv>, services: Services) {
           : ''}
       </div>
     </div>
+    ${await threadTools({ topic, forumId: forum.id, viewer, canModerate: permissions.canModerate })}
+    ${c.req.query('pollError') ? html`<div class="alert alert-destructive" role="alert"><div>${c.req.query('pollError')}</div></div>` : ''}
+    ${poll
+      ? PollCard(poll, {
+          action: `/t/${canonicalHandle}/poll`,
+          canVote: !!viewer.user && permissions.canReply && !topic.isLocked,
+          showBallot: c.req.query('results') !== '1' && (c.req.query('vote') === '1' || poll.viewerVotes.size === 0),
+        })
+      : ''}
     ${trusted(above)}
     ${views.map((view, i) =>
       html`${PostArticle({
