@@ -276,6 +276,72 @@ export const TOOLS: Tool[] = [
     },
   },
   {
+    name: 'list_network_boards',
+    title: 'Boards in the tsbb network',
+    description:
+      'Every bulletin board in the tsbb network directory: name, URL, what it is about, category and live topic and post counts. Use it to point someone at a board on a subject.',
+    inputSchema: schema({ limit: LIMIT }),
+    async run({ client }, args) {
+      const { boards, submit } = await client.networkBoards();
+      const shown = boards.slice(0, optionalInt(args, 'limit', 100));
+      if (!shown.length) return text('The directory is empty.', { boards: [] });
+      const lines = shown.map(
+        (b) =>
+          `  ${b.name} <${b.url}>${b.category ? ` [${b.category}]` : ''}: ${b.topics ?? '?'} topics, ${b.posts ?? '?'} posts\n    ${b.description ?? b.about ?? ''}`,
+      );
+      return text(`${boards.length} boards in the tsbb network:\n\n${lines.join('\n')}\n\nAdd more at ${submit}`, {
+        boards: shown,
+        submit,
+      });
+    },
+  },
+  {
+    name: 'submit_boards',
+    title: 'Add boards to the tsbb network',
+    description:
+      'Submit one or many tsbb board URLs to the network directory. Each URL is checked for a live tsbb board (anything else is rejected as "not a tsbb board"), described, screenshotted and listed publicly with no review step, so only submit boards the person asked you to. Returns a batch id; follow it with submission_status.',
+    inputSchema: schema(
+      {
+        urls: {
+          description: 'Board URLs: an array, or one string with one URL per line.',
+          oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
+        },
+      },
+      ['urls'],
+    ),
+    async run({ client }, args) {
+      const urls = args.urls;
+      const list = Array.isArray(urls) ? urls.map(String) : typeof urls === 'string' ? urls : '';
+      if (!list.length) throw new ToolInputError('urls is required.');
+      const sent = await client.submitBoards(list);
+      const skipped = sent.rejected.map((r) => `  skipped ${r.input}: ${r.reason}`).join('\n');
+      return text(
+        `Queued ${sent.accepted} board(s) as batch ${sent.batchId}${sent.truncated ? ` (${sent.truncated} over the daily limit)` : ''}.${skipped ? `\n${skipped}` : ''}\nEach takes one to a few minutes. Check with submission_status { "batch": "${sent.statusUrl}" }.`,
+        sent as unknown as Record<string, unknown>,
+      );
+    },
+  },
+  {
+    name: 'submission_status',
+    title: 'How a board submission is going',
+    description:
+      'Progress of a submit_boards batch: per URL, listed (with its listing URL), rejected or failed, with the reason.',
+    inputSchema: schema(
+      { batch: { type: 'string', description: 'The statusUrl or batch id submit_boards returned.' } },
+      ['batch'],
+    ),
+    async run({ client }, args) {
+      const status = await client.submissionStatus(str(args, 'batch'));
+      const lines = status.items.map(
+        (item) => `  ${item.state.padEnd(8)} ${item.input}  ${item.url ?? item.reason ?? item.stage ?? ''}`,
+      );
+      return text(
+        `${status.finished ? 'Finished' : 'Running'}: ${status.counts.done ?? 0} listed, ${status.counts.rejected ?? 0} rejected, ${status.counts.failed ?? 0} failed of ${status.total}.\n${lines.join('\n')}`,
+        status as unknown as Record<string, unknown>,
+      );
+    },
+  },
+  {
     name: 'create_topic',
     title: 'Start a topic',
     description:

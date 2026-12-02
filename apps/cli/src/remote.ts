@@ -393,6 +393,95 @@ export async function syncCommand(sub: string | undefined, flags: RemoteFlags & 
   }
 }
 
+// --- the tsbb network directory ----------------------------------------------
+
+/** Where board submissions go unless --server says otherwise. */
+export const DIRECTORY_URL = 'https://tsbb.pwa.pit.world';
+
+function directoryClient(flags: RemoteFlags): BoardClient {
+  const config = loadConfig();
+  const server = normaliseServer(flags.server ?? process.env.TSBB_DIRECTORY_URL ?? DIRECTORY_URL);
+  // A token for the hub raises the daily cap from 50 to 1,000; without one the
+  // submission is anonymous.
+  return new BoardClient({ server, token: config.boards[server]?.token ?? null });
+}
+
+async function readAll(file: string | undefined): Promise<string> {
+  if (file && file !== '-') {
+    const { readFileSync } = await import('node:fs');
+    return readFileSync(file, 'utf8');
+  }
+  if (process.stdin.isTTY) {
+    throw new UsageError('Pipe the URLs in (tsbb boards submit < urls.txt) or name a file: tsbb boards submit urls.txt');
+  }
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+const MARK: Record<string, string> = { done: 'listed  ', rejected: 'rejected', failed: 'failed  ' };
+
+/**
+ * `tsbb boards submit [file]`: paste board URLs into the network directory and
+ * follow them until each is listed or rejected. One line per board on stdout
+ * (JSON lines with --json); --no-wait returns as soon as the batch is queued.
+ */
+export async function boardsSubmitCommand(
+  args: string[],
+  flags: RemoteFlags & { wait?: boolean },
+): Promise<void> {
+  const text = (await readAll(args[0])).trim();
+  if (!text) throw new UsageError('No URLs given.');
+  const client = directoryClient(flags);
+  const sent = await client.submitBoards(text);
+  if (!flags.json) {
+    console.error(`Queued ${sent.accepted} at ${client.server}${sent.truncated ? ` (${sent.truncated} over today's limit)` : ''}${sent.duplicates ? `, ${sent.duplicates} duplicates` : ''}.`);
+    for (const r of sent.rejected) console.log(`  skipped   ${r.input}  ${r.reason}`);
+    if (sent.pageUrl) console.error(`Watch it: ${sent.pageUrl}`);
+  }
+  if (flags.wait === false) {
+    emit(flags, sent, () => `batch ${sent.batchId}`);
+    return;
+  }
+  const seen = new Set<string>();
+  for (;;) {
+    const status = await client.submissionStatus(sent.statusUrl);
+    for (const item of status.items) {
+      if (!['done', 'rejected', 'failed'].includes(item.state) || seen.has(item.origin)) continue;
+      seen.add(item.origin);
+      if (flags.json) console.log(JSON.stringify(item));
+      else console.log(`  ${MARK[item.state]}  ${item.input}  ${item.state === 'done' ? item.url : item.reason}`);
+    }
+    if (!flags.json) process.stderr.write(`\r  ${status.counts.done ?? 0} listed, ${status.counts.rejected ?? 0} rejected, ${status.counts.failed ?? 0} failed, ${(status.counts.queued ?? 0) + (status.counts.running ?? 0)} to go   `);
+    if (status.finished) {
+      if (!flags.json) process.stderr.write('\n');
+      if ((status.counts.failed ?? 0) > 0) process.exitCode = 1;
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+}
+
+/** `tsbb boards status <batch-id|status-url>` */
+export async function boardsStatusCommand(id: string | undefined, flags: RemoteFlags): Promise<void> {
+  if (!id) throw new UsageError('Which batch? Run: tsbb boards status <batch-id>');
+  const status = await directoryClient(flags).submissionStatus(id);
+  emit(flags, status, () =>
+    [
+      `${status.finished ? 'finished' : 'running'}: ${status.counts.done ?? 0} listed, ${status.counts.rejected ?? 0} rejected, ${status.counts.failed ?? 0} failed of ${status.total}`,
+      ...status.items.map((item) => `  ${item.state.padEnd(8)}  ${item.input}  ${item.url ?? item.reason ?? item.stage ?? ''}`),
+    ].join('\n'),
+  );
+}
+
+/** `tsbb boards network`: every board in the directory. */
+export async function boardsNetworkCommand(flags: RemoteFlags): Promise<void> {
+  const { boards } = await directoryClient(flags).networkBoards();
+  emit(flags, { boards }, () =>
+    boards.map((b) => `  ${b.name.padEnd(24)} ${String(b.posts ?? '?').padStart(6)} posts  ${b.url}`).join('\n'),
+  );
+}
+
 export function reportRemoteError(error: unknown): void {
   process.exitCode = 1;
   if (error instanceof UsageError || error instanceof LoginError) {

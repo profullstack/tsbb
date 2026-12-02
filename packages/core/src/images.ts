@@ -102,6 +102,31 @@ export async function normaliseAvatar(
   }
 }
 
+/**
+ * A screenshot of another board for the network directory: at most `width`
+ * pixels wide, top-anchored (the header and the first forums are what tell
+ * a reader what the board is), as WebP. A 1440x900 PNG becomes ~60KB.
+ */
+export async function normaliseScreenshot(
+  input: Uint8Array,
+  width = 960,
+): Promise<{ bytes: Buffer; mime: string; width: number; height: number }> {
+  try {
+    const pipeline = sharp(Buffer.from(input), { limitInputPixels: MAX_INPUT_PIXELS, failOn: 'error' });
+    const meta = await pipeline.metadata();
+    if (!meta.width || !meta.height) throw new ImageError('not an image');
+    const height = Math.round((Math.min(meta.height, Math.round(meta.width * 0.625)) * width) / meta.width);
+    const bytes = await pipeline
+      .resize(width, height, { fit: 'cover', position: 'top', withoutEnlargement: false })
+      .webp({ quality: 78, effort: 4 })
+      .toBuffer();
+    return { bytes, mime: 'image/webp', width, height };
+  } catch (error) {
+    if (error instanceof ImageError) throw error;
+    throw new ImageError(`could not read the screenshot: ${(error as Error).message}`);
+  }
+}
+
 /** Human-readable size, for messages people actually read. */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`;

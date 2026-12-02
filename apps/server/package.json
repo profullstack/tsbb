@@ -1,11 +1,12 @@
 {
   "name": "@tsbb/server",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "dependencies": {
     "@hono/node-server": "^1.13.7",
     "@profullstack/bridges": "^0.2.0",
+    "@profullstack/bulk-submit": "^0.1.1",
     "@profullstack/synconfig": "^0.1.2",
     "@tsbb/client": "workspace:*",
     "@tsbb/core": "workspace:*",

@@ -2,7 +2,9 @@
 
 **Live at [tsbb.dev](https://tsbb.pwa.pit.world)** — that board runs this code.
 Every board running tsbb is listed at **[tsbb.dev/boards](https://tsbb.pwa.pit.world/boards)** (and on each
-board's own `/boards`); add yours with a pull request to `apps/server/src/boards.json`.
+board's own `/boards`). Add yours, or a list of them, at
+**[tsbb.dev/boards/submit](https://tsbb.pwa.pit.world/boards/submit)** or with `tsbb boards submit < urls.txt`:
+each URL is checked for a live tsbb board, described, screenshotted and listed with no review step.
 
 A TypeScript bulletin board. Forums, topics, replies, moderation, private
 messages, avatars, signatures, search, feeds — and a plugin system that ships

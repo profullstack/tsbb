@@ -142,6 +142,57 @@ export class ApiError extends Error {
   }
 }
 
+/** One board in the tsbb network directory (GET /api/v1/boards). */
+export interface NetworkBoard {
+  url: string;
+  name: string;
+  about: string;
+  description: string | null;
+  category: string | null;
+  tags: string[];
+  screenshot: string | null;
+  members: number | null;
+  topics: number | null;
+  posts: number | null;
+  latestPostAt: number | null;
+  listing: string;
+}
+
+/** What POST /api/submit/bulk answers: the batch, and what intake refused. */
+export interface BoardSubmission {
+  batchId: string;
+  accepted: number;
+  rejected: { input: string; reason: string }[];
+  duplicates: number;
+  truncated: number;
+  statusUrl: string;
+  streamUrl: string;
+  pageUrl?: string;
+  limit?: { cap: number | null; used: number };
+}
+
+export interface SubmissionItem {
+  origin: string;
+  input: string;
+  state: 'queued' | 'running' | 'done' | 'rejected' | 'failed';
+  stage: string | null;
+  stages: Record<string, { status: string; reason: string | null }>;
+  reason: string | null;
+  url: string | null;
+  title: string | null;
+  category: string | null;
+  screenshot: string | null;
+}
+
+export interface SubmissionStatus {
+  id: string;
+  total: number;
+  counts: Record<string, number>;
+  finished: boolean;
+  rejectedAtIntake: { input: string; reason: string }[];
+  items: SubmissionItem[];
+}
+
 export class BoardClient {
   #server: string;
   #token: string | null;
@@ -297,6 +348,64 @@ export class BoardClient {
     return this.request<{ ok: true }>(`/api/v1/forums/${encodeURIComponent(slug)}/read`, {
       method: 'POST',
     });
+  }
+
+  /** The tsbb network directory as this board lists it. */
+  networkBoards(all = false) {
+    return this.request<{ boards: NetworkBoard[]; directory: string; submit: string; api: string }>(
+      `/api/v1/boards${all ? '?all=1' : ''}`,
+    );
+  }
+
+  /**
+   * Submit board URLs to the network directory. A board that is not the
+   * directory hub answers 307 to the hub; the token goes along only when the
+   * redirect stays on this board's own origin.
+   */
+  async submitBoards(urls: string | string[]): Promise<BoardSubmission> {
+    return this.#directory<BoardSubmission>(`${this.#server}/api/submit/bulk`, {
+      method: 'POST',
+      body: JSON.stringify({ domains: Array.isArray(urls) ? urls.join('\n') : urls }),
+    });
+  }
+
+  /** One submission's progress, by the statusUrl it came back with (or its batch id). */
+  submissionStatus(statusUrlOrId: string): Promise<SubmissionStatus> {
+    const url = /^https?:\/\//.test(statusUrlOrId)
+      ? statusUrlOrId
+      : `${this.#server}/api/submit/bulk/${encodeURIComponent(statusUrlOrId)}`;
+    return this.#directory<SubmissionStatus>(url, {});
+  }
+
+  async #directory<T>(url: string, init: RequestInit, hops = 0): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set('accept', 'application/json');
+    if (init.body) headers.set('content-type', 'application/json');
+    const sameOrigin = new URL(url).origin === new URL(this.#server).origin;
+    if (this.#token && sameOrigin) headers.set('authorization', `Bearer ${this.#token}`);
+    let response: Response;
+    try {
+      // The board's own fetch for its own origin (the in-process MCP server
+      // dispatches through the app); the network for anywhere else.
+      response = await (sameOrigin ? this.#fetch : fetch)(url, { ...init, headers, redirect: 'manual' });
+    } catch (error) {
+      throw new ApiError(0, 'unreachable', `Cannot reach ${url}: ${(error as Error).message}`);
+    }
+    const location = response.headers.get('location');
+    if (response.status >= 300 && response.status < 400 && location && hops < 3) {
+      return this.#directory<T>(new URL(location, url).toString(), init, hops + 1);
+    }
+    const text = await response.text();
+    let payload: { error?: string; detail?: string; message?: string } | null = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      throw new ApiError(response.status, 'not_json', `${url} answered with ${response.status} and something that is not JSON.`);
+    }
+    if (!response.ok) {
+      throw new ApiError(response.status, payload?.error ?? 'error', payload?.detail ?? payload?.message ?? `${url} failed with ${response.status}`);
+    }
+    return payload as T;
   }
 
   startDeviceAuth(label: string) {
