@@ -107,3 +107,19 @@ returning reader immediately instead of waiting out a long `max-age`.
 A plugin can add its own tags to `<head>` through the `page:head` filter, and
 widen the policy it needs through `security:csp`, so a plugin can bring styling
 of its own. See [the plugin guide](PLUGINS.md).
+
+
+## Looks (0.18.0)
+
+A board can wear one of the [@profullstack/css](https://github.com/profullstack/css) looks
+(terminal, matrix, amber, geocities, synthwave, vaporwave, editorial, swiss, glass, …), the same art
+direction as the site it belongs to. Set **board.look** in Administration → Settings → Appearance.
+A look replaces the skin's own layer and the accent: it sets the palette, fonts, corners and light or
+dark, mapped onto the board's tokens (`packages/ui/src/styles/looks-bridge.css`).
+
+**board.lookAb** shares the site's look A/B test, as JSON:
+`{"experiment":"waitlist-look-v1","arms":["themed","clarity","split","midnight","urgency"]}`.
+The site gives each visitor a random id in a `wl-unit` cookie on its host; the board (at
+`bbs.<host>`) reads the same cookie and computes the same arm, so a visitor sees one look across the
+site, its board and its social feed. `themed` is the board's own look. The script is a tiny external
+file (`/assets/look.<hash>.js`, the CSP allows no inline script) that runs before first paint.

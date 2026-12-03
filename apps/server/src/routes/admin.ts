@@ -44,6 +44,7 @@ import {
   Empty,
   LinkButton,
   SKINS,
+  looks,
   TimeAgo,
 } from '@tsbb/ui';
 import { render, slot, type AppEnv, type Services } from '../context.ts';
@@ -217,6 +218,8 @@ export function adminRoutes(services: Services) {
         'board.skin',
         'board.theme',
         'board.accent',
+        'board.look',
+        'board.lookAb',
         'board.logoUrl',
         'board.logoHref',
         'board.faviconUrl',
@@ -245,6 +248,10 @@ export function adminRoutes(services: Services) {
       'What a reader who has never touched the theme toggle sees. system follows their operating system. Anyone who does use the toggle keeps their own choice either way.',
     'board.accent':
       'One hex colour, like #5fff87. Links, buttons and highlights follow it, and it is darkened for the light theme and brightened for the dark one so it stays legible in both. Empty means the built-in palette.',
+    'board.look':
+      'One of the @profullstack/css looks (terminal, matrix, geocities, synthwave, editorial, …), so the board wears the same art direction as the site it belongs to. It sets the palette, fonts and corners, decides light or dark, and replaces the accent. Empty keeps the skin\'s own palette.',
+    'board.lookAb':
+      'The site\'s look A/B test, as JSON: {"experiment":"waitlist-look-v1","arms":["themed","clarity","split"]}. A visitor sees the same arm here as on the site (a wl-unit cookie on the site\'s host), so a test covers the site, its board and its social feed. Needs a look. Empty turns it off.',
     'board.logoUrl':
       'A URL to your own artwork. It replaces the generated letter mark and the board name in the header, so use a wordmark rather than a bare icon.',
     'board.logoHref':
@@ -1055,13 +1062,16 @@ function settingField(key: string, value: unknown, help?: string) {
     key === 'posts.defaultFormat' ||
     key === 'registration.mode' ||
     key === 'board.skin' ||
-    key === 'board.theme'
+    key === 'board.theme' ||
+    key === 'board.look'
   ) {
     const options =
       key === 'posts.defaultFormat'
         ? ['markdown', 'bbcode']
         : key === 'board.skin'
           ? [...SKINS]
+          : key === 'board.look'
+            ? ['', ...looks()]
           : key === 'board.theme'
             ? ['system', 'light', 'dark']
             : ['open', 'invite', 'closed'];

@@ -1,0 +1,82 @@
+/*
+ * The board in a @profullstack/css look (board.look, 0.18.0).
+ *
+ * looks.css (loaded just before this file) re-points the --pf-* tokens under
+ * :root[data-look="<look>"] and adds each look's decoration. This file maps
+ * those tokens onto the board's own shadcn-named ones, so every component
+ * follows the look without a look-specific line here. The doubled attribute
+ * outranks the board's [data-theme] and prefers-color-scheme palettes: a look
+ * decides light or dark itself, exactly as on the site it matches.
+ */
+
+/*
+ * What the looks assume the base framework defines, in the framework's own
+ * lowest layer: looks.css is @layer pf.looks, and an unlayered default here
+ * would beat every look's own value (terminal's monospace, its corners).
+ * Concrete stacks, not var(--font-*): the bridge points --font-sans at
+ * --pf-font-sans, and a cycle would make both invalid (a serif page).
+ */
+@layer pf.tokens {
+  :root {
+    --pf-font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    --pf-font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --pf-radius-sm: 0.375rem;
+    --pf-radius-md: 0.5rem;
+    --pf-radius-lg: 0.75rem;
+    --pf-transition-fast: 120ms ease;
+  }
+}
+
+:root[data-look][data-look] {
+  --background: var(--pf-color-canvas);
+  --foreground: var(--pf-color-ink);
+  --card: var(--pf-color-surface);
+  --card-foreground: var(--pf-color-ink);
+  --popover: var(--pf-color-surface-raised);
+  --popover-foreground: var(--pf-color-ink);
+  --primary: var(--pf-color-primary);
+  --primary-hot: var(--pf-color-primary-hover);
+  --primary-foreground: var(--pf-color-on-primary);
+  --secondary: var(--pf-color-surface-raised);
+  --secondary-foreground: var(--pf-color-ink);
+  --muted: var(--pf-color-surface-raised);
+  --muted-foreground: var(--pf-color-ink-muted);
+  --accent: color-mix(in oklab, var(--pf-color-primary) 16%, var(--pf-color-surface));
+  --accent-foreground: var(--pf-color-ink);
+  --border: var(--pf-color-border);
+  --input: var(--pf-color-border);
+  --ring: var(--pf-color-focus);
+  --radius: var(--pf-radius-md);
+  --font-sans: var(--pf-font-sans);
+  --font-mono: var(--pf-font-mono);
+  --row-hover: color-mix(in oklab, var(--pf-color-primary) 8%, transparent);
+  --unread: var(--pf-color-primary);
+  --sidebar: var(--pf-color-surface);
+  --sidebar-foreground: var(--pf-color-ink);
+  --sidebar-border: var(--pf-color-border);
+  --sidebar-primary: var(--pf-color-primary);
+  --sidebar-primary-foreground: var(--pf-color-on-primary);
+  --sidebar-accent: var(--pf-color-surface-raised);
+  --sidebar-accent-foreground: var(--pf-color-ink);
+  --sidebar-ring: var(--pf-color-focus);
+  --page-wash: none;
+  --gradient-brand: linear-gradient(90deg, var(--pf-color-primary), var(--pf-color-accent));
+  --glow-primary: 0 0 0 transparent;
+  background-color: var(--pf-color-canvas);
+  color: var(--pf-color-ink);
+}
+
+:root[data-look] body {
+  background-color: var(--pf-color-canvas);
+  color: var(--pf-color-ink);
+  font-family: var(--pf-font-sans);
+}
+
+/* The look's decorations target the framework's .card; the board's own panels
+   keep their structure, so only colour and corners carry over there. */
+:root[data-look] .btn,
+:root[data-look] .input,
+:root[data-look] .select,
+:root[data-look] .textarea {
+  border-radius: var(--pf-radius-md);
+}
