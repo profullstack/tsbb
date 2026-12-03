@@ -38,6 +38,10 @@ export interface LayoutProps {
    * skin that does not ask for them.
    */
   footerNav?: { site: NavItem[]; siteLabel?: string; board: NavItem[] };
+  /** A @profullstack/css look for the whole page (board.look): data-look on <html>. */
+  look?: string;
+  /** The look A/B script (shared bucket with the board's site), loaded before first paint. */
+  lookScriptUrl?: string;
   /** False for a light-only skin, which has nothing for the toggle to switch to. */
   showThemeToggle?: boolean;
   /** The browser-chrome colour for the active skin, light and dark. */
@@ -120,9 +124,10 @@ export function Layout(props: LayoutProps) {
   const shareImage = /^https?:/.test(icon) ? icon : origin ? `${origin}${icon}` : null;
 
   return html`<!doctype html>
-<html lang="en"${theme === 'system' ? '' : raw(` data-theme="${theme}"`)}>
+<html lang="en"${theme === 'system' || props.look ? '' : raw(` data-theme="${theme}"`)}${props.look ? raw(` data-look="${props.look}"`) : ''}>
   <head>
     <meta charset="utf-8" />
+    ${props.lookScriptUrl ? html`<script src="${props.lookScriptUrl}"></script>` : ''}
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${title}</title>
     ${props.description ? html`<meta name="description" content="${props.description}" />` : ''}

@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import { boardUrl, loadSettings, touchLastSeen, viewerFromToken } from '@tsbb/core';
-import { Card, CardContent, Empty, fontFile, stylesheet, stylesheetForHash } from '@tsbb/ui';
+import { Card, CardContent, Empty, fontFile, lookScriptForHash, stylesheet, stylesheetForHash } from '@tsbb/ui';
 import type { Registry } from '@tsbb/plugin-host';
 import type { PluginRequest, Viewer } from '@tsbb/plugin-api';
 import { readTheme, render, resolveViewer, type AppEnv, type Services } from './context.ts';
@@ -56,6 +56,12 @@ export function createApp(registry: Registry, baseUrl: string): Hono<AppEnv> {
   });
 
   app.get('/assets/:file', (c) => {
+    const script = /^look\.([0-9a-f]+)\.js$/.exec(c.req.param('file'));
+    if (script?.[1]) {
+      const js = lookScriptForHash(script[1]);
+      if (!js) return c.body('', 200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      return c.body(js, 200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' });
+    }
     const match = /^app\.([0-9a-f]+)\.css$/.exec(c.req.param('file'));
     if (!match?.[1]) return c.notFound();
 

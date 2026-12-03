@@ -26,6 +26,17 @@ export const DEFAULT_SETTINGS = {
    * read, and nobody asked it to change.
    */
   'board.accent': '',
+  /**
+   * A @profullstack/css look (terminal, geocities, synthwave, …): the board wears
+   * the same art direction as its site. Empty means the skin's own palette.
+   */
+  'board.look': '',
+  /**
+   * The site's look A/B test, so the board shows a visitor the same arm:
+   * {"experiment":"waitlist-look-v1","arms":["themed","clarity",…]} (JSON).
+   * Only with board.look. Empty turns it off.
+   */
+  'board.lookAb': '',
   /** Artwork for the header, replacing the generated letter mark. */
   'board.logoUrl': '',
   /**

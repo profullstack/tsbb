@@ -204,6 +204,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@profullstack/css':
+        specifier: ^0.6.1
+        version: 0.6.1
       '@tsbb/core':
         specifier: workspace:*
         version: link:../core
@@ -239,7 +242,7 @@ importers:
     dependencies:
       '@profullstack/footer':
         specifier: latest
-        version: 0.6.9
+        version: 0.7.4
       '@tsbb/plugin-api':
         specifier: workspace:*
         version: link:../../packages/plugin-api
@@ -662,8 +665,11 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
-  '@profullstack/footer@0.6.9':
-    resolution: {integrity: sha512-IlLCHq4QHXI6Vj+69o+AC4ZNVSxr/9l+ycC/+Fv3dr5wie8d2mUT/b3go5HH+JmJArW6qE+pa/pRmWJAs0JoYg==}
+  '@profullstack/css@0.6.1':
+    resolution: {integrity: sha512-cUH/60VvyZMdBMb6UbFPSK5eYhiyMnAw5z8Gr+8FZ9HqH+YZgKgIIPCXuSgSQcLYVdwy6Ks8HLr8TAOvjeEjPw==}
+
+  '@profullstack/footer@0.7.4':
+    resolution: {integrity: sha512-Ihyyt4xK+ScZoTxAvVOoCYW3JaM+3qStvx6vWy1QFyjc1KjpiLp7s7alpfOC55vv4Zjca6AOfryijdiYuLFRLg==}
     engines: {node: '>=18'}
     hasBin: true
     peerDependencies:
@@ -1131,7 +1137,9 @@ snapshots:
 
   '@profullstack/cross-promo@0.1.0': {}
 
-  '@profullstack/footer@0.6.9': {}
+  '@profullstack/css@0.6.1': {}
+
+  '@profullstack/footer@0.7.4': {}
 
   '@profullstack/hqtui@0.5.0': {}
 

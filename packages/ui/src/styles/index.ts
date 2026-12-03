@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { brandCss } from './brand.ts';
+
+const require = createRequire(import.meta.url);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKENS = join(HERE, '../../../design-tokens/src/tokens.css');
@@ -44,6 +47,29 @@ const LAYER: Partial<Record<Skin, string>> = {
 export interface Brand {
   /** `board.accent` as a hex value. Anything unparseable is ignored. */
   accent?: string | null;
+  /**
+   * A @profullstack/css look (`board.look`), the same art direction the board's
+   * own site wears. With one, the sheet carries every look (the page picks one
+   * with data-look, so an A/B arm needs no second sheet) and the accent is
+   * ignored: the look owns the palette.
+   */
+  look?: string | null;
+}
+
+/** looks.css from @profullstack/css: every look, each scoped to :root[data-look="<look>"]. */
+let looksCss: string | null = null;
+function readLooks(): string {
+  looksCss ??= readFileSync(join(dirname(require.resolve('@profullstack/css/css')), 'looks.css'), 'utf8');
+  return looksCss;
+}
+
+/** Every look @profullstack/css ships, read from the stylesheet itself so a new look needs no change here. */
+export function looks(): string[] {
+  return [...new Set([...readLooks().matchAll(/:root\[data-look="([a-z0-9-]+)"\]/g)].map((m) => m[1]!))];
+}
+
+export function isLook(value: unknown): value is string {
+  return typeof value === 'string' && looks().includes(value);
 }
 
 /**
@@ -91,20 +117,27 @@ export function stylesheet(
   skin: Skin = 'modern',
   brand: Brand = {},
 ): { css: string; hash: string } {
-  const accent = brand.accent ?? '';
-  const key = `${skin}|${accent}`;
+  const look = isLook(brand.look) ? brand.look : '';
+  const accent = look ? '' : (brand.accent ?? '');
+  const key = `${skin}|${accent}|${look ? 'looks' : ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
   const chunks = [readFileSync(TOKENS, 'utf8')];
   for (const part of BASE) chunks.push(readFileSync(join(HERE, part), 'utf8'));
-  const layer = LAYER[skin];
+  // A look is the art direction, so it replaces the skin's layer rather than
+  // stacking a second set of decorations (two sets of window dots) on top.
+  const layer = look ? undefined : LAYER[skin];
   if (layer) chunks.push(readFileSync(join(HERE, layer), 'utf8'));
   // The accent goes last so it wins over both the base tokens and the skin's
   // own palette: a skin says how the board is shaped, the accent says what
   // colour it is.
   const tail = brandCss(accent);
   if (tail) chunks.push(tail);
+  if (look) {
+    chunks.push(readLooks());
+    chunks.push(readFileSync(join(HERE, 'looks-bridge.css'), 'utf8'));
+  }
 
   const css = chunks.join('\n');
   const hash = createHash('sha256').update(css).digest('hex').slice(0, 12);
@@ -146,4 +179,46 @@ const FONT_FILES: Record<string, string> = { 'geist.woff2': 'geist.woff2' };
 export function fontFile(name: string): Buffer | null {
   const file = FONT_FILES[name];
   return file ? readFileSync(join(FONTS, file)) : null;
+}
+
+/**
+ * The look A/B test, shared with the board's own site.
+ *
+ * The site (@profullstack/waitlist) gives each visitor a random id in the
+ * `wl-unit` cookie on its host, and bbs.<host> and social.<host> sit under that
+ * host, so they read the same cookie and land in the same arm: a visitor sees
+ * one look across the site, its board and its social feed. The arm comes from
+ * the same hash the site uses (@profullstack/abtest assignArm). `themed` means
+ * the board's own look.
+ *
+ * A small external script rather than inline, because the board's CSP allows
+ * no inline script. It runs before first paint (no defer) and only sets
+ * data-look; without it the board shows its own look.
+ */
+export interface LookAb {
+  experiment: string;
+  arms: string[];
+}
+
+const scripts = new Map<string, { js: string; hash: string }>();
+
+export function lookScript(ab: LookAb, themed: string): { js: string; hash: string } {
+  const arms = ab.arms.filter((a) => a === 'themed' || isLook(a));
+  const cfg = JSON.stringify({ e: ab.experiment, a: arms, t: themed }).replace(/</g, '\\u003c');
+  const js = `(function(c){try{if(!c.a.length)return;var m=document.cookie.match(/(?:^|; )wl-unit=([a-z0-9]{6,32})/),u=m&&m[1];
+if(!u){u=Array.from(crypto.getRandomValues(new Uint8Array(12)),function(b){return(b%36).toString(36)}).join("")}
+var base=location.hostname.replace(/^(bbs|social|www)\\./,"");
+document.cookie="wl-unit="+u+"; Domain="+base+"; Path=/; Max-Age=31536000; SameSite=Lax"+(location.protocol==="https:"?"; Secure":"");
+function h(s){var a=3735928559,b=1103547991;for(var i=0;i<s.length;i++){var k=s.charCodeAt(i);a=Math.imul(a^k,2654435761);b=Math.imul(b^k,1597334677)}a=Math.imul(a^a>>>16,2246822507);a^=Math.imul(b^b>>>13,3266489909);b=Math.imul(b^b>>>16,2246822507);b^=Math.imul(a^a>>>13,3266489909);return 4294967296*(2097151&b)+(a>>>0)}
+var arm=c.a[Math.floor(h(c.e+"\\0"+u)/Math.pow(2,53)*c.a.length)],d=document.documentElement;
+d.dataset.look=arm==="themed"?c.t:arm;d.dataset.abArm=arm;window.__wlab={experiment:c.e,unit:u,arm:arm,themed:c.t}}catch(x){}})(${cfg});
+`;
+  const hash = createHash('sha256').update(js).digest('hex').slice(0, 12);
+  const built = { js, hash };
+  scripts.set(hash, built);
+  return built;
+}
+
+export function lookScriptForHash(hash: string): string | null {
+  return scripts.get(hash)?.js ?? null;
 }

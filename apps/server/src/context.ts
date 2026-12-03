@@ -14,6 +14,9 @@ import {
   type LayoutSlots,
   type Skin,
   type ThemeChoice,
+  isLook,
+  lookScript,
+  type LookAb,
 } from '@tsbb/ui';
 
 /** The board's chosen skin, defaulting to modern for an unset or bad value. */
@@ -22,10 +25,32 @@ export function skinOf(settings: Record<string, unknown>): Skin {
   return isSkin(value) ? value : 'modern';
 }
 
-/** The board's accent, if one is configured. */
+/** The board's accent and @profullstack/css look, if configured. */
 export function brandOf(settings: Record<string, unknown>): Brand {
   const accent = settings['board.accent'];
-  return { accent: typeof accent === 'string' && accent.trim() ? accent.trim() : null };
+  const look = settings['board.look'];
+  return {
+    accent: typeof accent === 'string' && accent.trim() ? accent.trim() : null,
+    look: isLook(look) ? look : null,
+  };
+}
+
+/** board.lookAb: the site's look experiment ({ experiment, arms }), as an object or JSON text. */
+export function lookAbOf(settings: Record<string, unknown>): LookAb | null {
+  let v = settings['board.lookAb'];
+  if (typeof v === 'string') {
+    if (!v.trim()) return null;
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== 'object') return null;
+  const { experiment, arms } = v as { experiment?: unknown; arms?: unknown };
+  if (typeof experiment !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(experiment) || !Array.isArray(arms)) return null;
+  const ok = arms.filter((a): a is string => a === 'themed' || isLook(a)).slice(0, 12);
+  return ok.length ? { experiment, arms: ok } : null;
 }
 
 /** The host name of an absolute URL, for labelling a host site's links. */
@@ -228,6 +253,9 @@ export async function render(
   // A light-only skin is light for everybody: it has no dark palette to show,
   // so neither a cookie nor board.theme can ask it for one.
   const lightOnly = LIGHT_ONLY_SKINS.includes(skin);
+  // A @profullstack/css look decides light or dark itself, like the site it matches.
+  const brand = brandOf(settings as Record<string, unknown>);
+  const ab = brand.look ? lookAbOf(settings as Record<string, unknown>) : null;
   const boardName = String(settings['board.name'] ?? 'tsbb');
   const tagline = String(settings['board.tagline'] ?? '').trim();
   const operator = String(settings['board.operator'] ?? '').trim() || undefined;
@@ -277,7 +305,9 @@ export async function render(
     viewer,
     nav,
     unread,
-    stylesheetUrl: stylesheetUrl(skin, brandOf(settings as Record<string, unknown>)),
+    stylesheetUrl: stylesheetUrl(skin, brand),
+    look: brand.look ?? undefined,
+    lookScriptUrl: brand.look && ab ? boardUrl(`/assets/look.${lookScript(ab, brand.look).hash}.js`, services.baseUrl).replace(/^https?:\/\/[^/]+/, '') : undefined,
     actions: site.actions,
     footerNav: {
       site: site.items,
@@ -290,7 +320,7 @@ export async function render(
         { label: 'Terms', href: '/terms' },
       ],
     },
-    showThemeToggle: !lightOnly,
+    showThemeToggle: !lightOnly && !brand.look,
     logoUrl: urlSetting(settings as Record<string, unknown>, 'board.logoUrl'),
     logoHref: urlSetting(settings as Record<string, unknown>, 'board.logoHref'),
     faviconUrl: urlSetting(settings as Record<string, unknown>, 'board.faviconUrl'),
