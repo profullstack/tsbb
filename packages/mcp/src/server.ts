@@ -1,4 +1,4 @@
-import { runTool, toolsFor, type ToolContext } from './tools.ts';
+import { isWrite, runTool, toolsFor, type ToolContext } from './tools.ts';
 
 /**
  * The Model Context Protocol, as much of it as a bulletin board needs.
@@ -121,10 +121,10 @@ export async function handle(
           inputSchema: tool.inputSchema,
           annotations: {
             title: tool.title,
-            readOnlyHint: !tool.write,
+            readOnlyHint: !isWrite(tool),
             destructiveHint: false,
             // A second identical reply is a second post, not the same one.
-            idempotentHint: !tool.write,
+            idempotentHint: !isWrite(tool),
             openWorldHint: true,
           },
         })),

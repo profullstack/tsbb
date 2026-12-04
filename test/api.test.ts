@@ -423,6 +423,26 @@ describe('the API and MCP surfaces', () => {
       assert.ok(names(asGuest).includes('search_posts'), 'a guest can still read');
     });
 
+    it('never marks a tool that changes public state as read-only', async () => {
+      const asGuest = await rpc('tools/list', {}, false);
+      const withToken = await rpc('tools/list', {}, true);
+      type Listed = { name: string; annotations: { readOnlyHint: boolean; idempotentHint: boolean } };
+      const tools = (payload: typeof asGuest): Listed[] =>
+        (payload.body as never as { result: { tools: Listed[] } }).result.tools ?? [];
+
+      const submit = tools(asGuest).find((tool) => tool.name === 'submit_boards');
+      assert.ok(submit, 'a guest may still submit boards, as on the web form');
+      assert.equal(submit.annotations.readOnlyHint, false, 'submit_boards lists boards publicly');
+      assert.equal(submit.annotations.idempotentHint, false);
+
+      for (const name of ['reply_to_topic', 'create_topic']) {
+        const tool = tools(withToken).find((candidate) => candidate.name === name);
+        assert.equal(tool?.annotations.readOnlyHint, false, `${name} is a write`);
+      }
+      const read = tools(asGuest).find((tool) => tool.name === 'search_posts');
+      assert.equal(read?.annotations.readOnlyHint, true);
+    });
+
     it('reads a topic through a tool, as text a model can use', async () => {
       const answer = await callTool('read_topic', { topicId });
       assert.ok(!answer.result?.isError, answer.result?.content[0]?.text);
