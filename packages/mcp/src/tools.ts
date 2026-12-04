@@ -27,6 +27,12 @@ export interface Tool {
   inputSchema: Record<string, unknown>;
   /** A write tool is hidden entirely when the server is read-only. */
   write?: boolean;
+  /**
+   * Changes public state without a member's token (anyone may do it, like the
+   * web form it mirrors), so it stays listed on a read-only server, but it is
+   * still a write and must never be annotated readOnlyHint: true.
+   */
+  publicWrite?: boolean;
   run: (context: ToolContext, args: Record<string, unknown>) => Promise<ToolResult>;
 }
 
@@ -298,6 +304,7 @@ export const TOOLS: Tool[] = [
   {
     name: 'submit_boards',
     title: 'Add boards to the tsbb network',
+    publicWrite: true,
     description:
       'Submit one or many tsbb board URLs to the network directory. Each URL is checked for a live tsbb board (anything else is rejected as "not a tsbb board"), described, screenshotted and listed publicly with no review step, so only submit boards the person asked you to. Returns a batch id; follow it with submission_status.',
     inputSchema: schema(
@@ -384,6 +391,11 @@ export const TOOLS: Tool[] = [
 ];
 
 /** The tools this server offers, which is fewer than all of them when read-only. */
+/** True when calling the tool changes anything anyone else can see. */
+export function isWrite(tool: Tool): boolean {
+  return Boolean(tool.write || tool.publicWrite);
+}
+
 export function toolsFor(allowWrites: boolean): Tool[] {
   return allowWrites ? TOOLS : TOOLS.filter((tool) => !tool.write);
 }
