@@ -12,7 +12,7 @@ process.env.TSBB_MAIL_TRANSPORT = 'console';
 
 const { seed } = await import('../packages/db/src/seed.ts');
 const { boot } = await import('../apps/server/src/index.ts');
-const { mountAt } = await import('../apps/server/src/mount.ts');
+const { mountAt, rewriteBody } = await import('../apps/server/src/mount.ts');
 const { boardUrl, basePathOf } = await import('../packages/plugin-api/src/index.ts');
 const db = await import('../packages/db/src/index.ts');
 
@@ -96,5 +96,45 @@ describe('a board mounted under a path', () => {
       'tsbb_session=abc; Path=/bbs; HttpOnly',
       'other=1; Path=/bbs/settings',
     ]);
+  });
+});
+
+describe('rewriteBody and paths already under the mount', () => {
+  it('prefixes a bare root-relative link but leaves an already-mounted one alone', () => {
+    // The #47 case: a post body links to /bbs/f/x (already prefixed) and to
+    // /f/y (not). Only the second should gain the prefix.
+    const html = '<a href="/f/help">a</a> <a href="/bbs/f/desktop-agents">b</a>';
+    assert.equal(
+      rewriteBody(html, 'text/html', '/bbs'),
+      '<a href="/bbs/f/help">a</a> <a href="/bbs/f/desktop-agents">b</a>',
+    );
+  });
+
+  it('treats the mount root itself as already mounted', () => {
+    assert.equal(rewriteBody('<a href="/bbs">home</a>', 'text/html', '/bbs'), '<a href="/bbs">home</a>');
+  });
+
+  it('does not mistake a sibling path that merely starts with the prefix text', () => {
+    // /bbsx is not under /bbs, so it must still be prefixed.
+    assert.equal(
+      rewriteBody('<a href="/bbsx/y">a</a>', 'text/html', '/bbs'),
+      '<a href="/bbs/bbsx/y">a</a>',
+    );
+  });
+
+  it('still skips protocol-relative and absolute URLs', () => {
+    const html = '<img src="//cdn.example/x.png"><a href="https://x.test/y">z</a>';
+    assert.equal(rewriteBody(html, 'text/html', '/bbs'), html);
+  });
+
+  it('leaves an already-mounted css url() alone', () => {
+    assert.equal(
+      rewriteBody('a{background:url(/bbs/assets/x.png)}', 'text/css', '/bbs'),
+      'a{background:url(/bbs/assets/x.png)}',
+    );
+    assert.equal(
+      rewriteBody('a{background:url(/assets/x.png)}', 'text/css', '/bbs'),
+      'a{background:url(/bbs/assets/x.png)}',
+    );
   });
 });
