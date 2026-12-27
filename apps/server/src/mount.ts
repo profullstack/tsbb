@@ -21,16 +21,29 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- whatever the server adapter passes, untouched
 type Fetch = (request: Request, ...rest: any[]) => Response | Promise<Response>;
 
-const HTML_ATTR = /(\s(?:href|src|action|formaction|poster|content|data-[\w-]+)=)(["'])\/(?![/\\])/gi;
-const CSS_URL = /(url\(\s*["']?)\/(?![/\\])/gi;
+// Root-relative URLs, captured whole (the path, not just the leading slash) so
+// one already under the mount can be left alone rather than prefixed a second
+// time — `/bbs/f/x` must not become `/bbs/bbs/f/x`. The inner `(?![/\\])` still
+// skips protocol-relative `//host` and `/\`.
+const HTML_ATTR = /(\s(?:href|src|action|formaction|poster|content|data-[\w-]+)=)(["'])(\/(?![/\\])[^"']*)/gi;
+const CSS_URL = /(url\(\s*["']?)(\/(?![/\\])[^"')]*)/gi;
 const JSON_PATH = /(":\s*")\/(?![/\\])/g;
 const JS_PATH = /(["'`])\/(?=[A-Za-z0-9_.-]|\1)/g;
 
 export function rewriteBody(body: string, contentType: string, base: string): string {
+  // A path already under the mount prefix must not be prefixed again. Post
+  // bodies are user content and can link straight to `/bbs/f/x`; the board's
+  // own absolute URLs are built prefixed (boardUrl) and are not root-relative.
+  const under = (path: string) => path === base || path.startsWith(`${base}/`);
+  const htmlAttr = (_m: string, pre: string, quote: string, path: string) =>
+    under(path) ? `${pre}${quote}${path}` : `${pre}${quote}${base}${path}`;
+  const cssUrl = (_m: string, pre: string, path: string) =>
+    under(path) ? `${pre}${path}` : `${pre}${base}${path}`;
+
   if (contentType.includes('text/html')) {
-    return body.replace(HTML_ATTR, `$1$2${base}/`).replace(CSS_URL, `$1${base}/`);
+    return body.replace(HTML_ATTR, htmlAttr).replace(CSS_URL, cssUrl);
   }
-  if (contentType.includes('text/css')) return body.replace(CSS_URL, `$1${base}/`);
+  if (contentType.includes('text/css')) return body.replace(CSS_URL, cssUrl);
   if (contentType.includes('manifest+json')) return body.replace(JSON_PATH, `$1${base}/`);
   if (contentType.includes('javascript')) return body.replace(JS_PATH, `$1${base}/`);
   return body;
