@@ -4,7 +4,7 @@ import type { BodyFormat, Forum, Id, Post, PostDraft, Topic, Viewer } from '@tsb
 import { extractMentions, render } from '@tsbb/markup';
 import { loadSettings, type Settings } from './settings.ts';
 import { recountForum } from './forums.ts';
-import { markRead, recountTopic, uniqueTopicSlug, visiblePost } from './topics.ts';
+import { markRead, recountTopic, topicById, uniqueTopicSlug, visiblePost } from './topics.ts';
 import { recountUser } from './users.ts';
 import { hashIp } from './util.ts';
 
@@ -376,10 +376,39 @@ export async function deletePost(postId: Id, viewer: Viewer, bus?: HookBus): Pro
   if (!post) return;
   await run('UPDATE posts SET is_deleted = 1 WHERE id = ?', [postId]);
   await recountTopic(post.topicId);
-  await recountForum(post.forumId);
+
+  // Deleting a topic's last remaining post leaves an empty shell: the topic
+  // stays listed and its page answers 200 with nothing to show. recountTopic
+  // has just set first_post_id to NULL in that case, so take it as the signal
+  // to delete the topic too rather than strand it (#49).
+  const topic = await topicById(post.topicId, true);
+  if (topic && !topic.isDeleted && topic.firstPostId === null) {
+    await deleteTopic(post.topicId, viewer, bus);
+  } else {
+    await recountForum(post.forumId);
+  }
+
   if (post.userId) await recountUser(post.userId);
   await audit({ userId: viewer.user?.id ?? null, action: 'post.delete', targetType: 'post', targetId: postId });
   await bus?.emit('post:deleted', { postId, topicId: post.topicId, viewer });
+}
+
+/**
+ * Delete a topic: hide it from every public query and keep the forum's counts
+ * honest. Its posts stay as they are — `is_deleted` on the topic is enough to
+ * take it out of listings and make its page a 404, and leaving the posts alone
+ * means an accidental delete can be undone by flipping the one flag back.
+ *
+ * `deletePost` calls this when it empties a topic; a moderator UI can call it
+ * directly to remove a topic outright.
+ */
+export async function deleteTopic(topicId: Id, viewer: Viewer, bus?: HookBus): Promise<void> {
+  const topic = await topicById(topicId, true);
+  if (!topic || topic.isDeleted) return;
+  await run('UPDATE topics SET is_deleted = 1 WHERE id = ?', [topicId]);
+  await recountForum(topic.forumId);
+  await audit({ userId: viewer.user?.id ?? null, action: 'topic.delete', targetType: 'topic', targetId: topicId });
+  await bus?.emit('topic:deleted', { topicId, forumId: topic.forumId, viewer });
 }
 
 export async function postById(id: Id, includeHidden = false): Promise<Post | null> {
