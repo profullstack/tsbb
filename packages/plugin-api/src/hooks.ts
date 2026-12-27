@@ -65,6 +65,7 @@ export interface ActionMap {
   'topic:created': { topic: Topic; forum: Forum; viewer: Viewer };
   'topic:locked': { topic: Topic; viewer: Viewer };
   'topic:moved': { topic: Topic; fromForumId: Id; toForumId: Id; viewer: Viewer };
+  'topic:deleted': { topicId: Id; forumId: Id; viewer: Viewer };
   'user:registered': { user: User };
   'user:login': { user: User; method: 'magic-link' | 'passkey' | 'token' | 'bridge' | 'coinpay' };
   'user:banned': { user: User; reason: string | null; viewer: Viewer };

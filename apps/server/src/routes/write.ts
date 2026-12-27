@@ -291,9 +291,13 @@ export function writeRoutes(services: Services) {
     if (!canEditPost(viewer, permissions, post, Number(settings['posts.editWindowMinutes'] ?? 0))) {
       return forbidden(c, services, 'You cannot delete this post.');
     }
-    const topic = await topicById(post.topicId, true);
     await deletePost(post.id, viewer, services.registry.bus);
-    return c.redirect(topic ? `/t/${topic.slug}-${topic.id}` : '/', 303);
+    // Deleting a topic's only post deletes the topic (#49), so its page would
+    // now 404. Send the author back to the topic if it survives, otherwise to
+    // the forum it was in.
+    const topic = await topicById(post.topicId, true);
+    if (topic && !topic.isDeleted) return c.redirect(`/t/${topic.slug}-${topic.id}`, 303);
+    return c.redirect(forum.slug ? `/f/${forum.slug}` : '/', 303);
   });
 
   // Reactions moved to routes/community.ts, which offers the full set.
