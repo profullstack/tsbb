@@ -1,6 +1,6 @@
 {
   "name": "@profullstack/tsbb",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "description": "A TypeScript bulletin board. Forums, plugins, avatars, signatures and a terminal client.",
   "type": "module",
   "license": "MIT",
