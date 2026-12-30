@@ -22,7 +22,7 @@ curl https://forum.example.com/api/v1
   "authenticated": false,
   "auth": { "scheme": "Bearer", "deviceFlow": "https://forum.example.com/api/v1/device/start" },
   "endpoints": { "…": "…" },
-  "mcp": { "endpoint": "https://forum.example.com/api/mcp", "transport": "streamable-http", "tools": 11 },
+  "mcp": { "endpoint": "https://forum.example.com/mcp", "transport": "streamable-http", "tools": 11 },
   "openapi": "https://forum.example.com/api/v1/openapi.json",
   "docs": "https://forum.example.com/docs"
 }

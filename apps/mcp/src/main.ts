@@ -5,7 +5,7 @@ import { serveStdio } from '@tsbb/mcp';
  * `tsbb-mcp` — a board, served to an assistant over stdio.
  *
  * It is deliberately a separate binary from the board itself. The board serves
- * MCP at /api/mcp for clients that speak HTTP, but the common case is an
+ * MCP at /mcp for clients that speak HTTP, but the common case is an
  * assistant on somebody's laptop launching a subprocess, and that assistant is
  * not the board's administrator — it is a member, holding one member's token.
  *

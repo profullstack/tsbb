@@ -54,7 +54,7 @@ describe('legal pages', () => {
       assert.ok(page.includes('Effective date: November 11, 2026'));
       assert.ok(page.includes('Profullstack, Inc., 16375 Bonnie Lane, Los Gatos, CA 95032, USA'));
       assert.ok(page.includes('support@profullstack.com'));
-      assert.ok(page.includes('https://localhost:3996/api/mcp'), 'names the MCP endpoint');
+      assert.ok(page.includes('https://localhost:3996/mcp'), 'names the MCP endpoint');
       assert.ok(!page.includes('crawlproof.com/api/ads/frame'), 'no ad units');
     });
   }

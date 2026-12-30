@@ -60,7 +60,7 @@ function factsFor(settings: Settings, services: Services): LegalFacts {
     operator,
     address: isProfullstack ? PROFULLSTACK_ADDRESS : null,
     contact: configured || (isProfullstack ? PROFULLSTACK_CONTACT : contactAddress(settings)),
-    mcpUrl: boardUrl('/api/mcp', services.baseUrl),
+    mcpUrl: boardUrl('/mcp', services.baseUrl),
     mail: transport === 'resend' ? 'resend' : transport === 'smtp' ? 'smtp' : null,
     coinpay: Boolean(services.coinpay),
     bridgeName: services.bridge?.name ?? null,

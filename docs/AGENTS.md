@@ -15,7 +15,7 @@ a machine-facing equivalent that answers with the same permissions.
 | `/robots.txt` | Crawl rules, with the AI crawlers named and allowed rather than left to a default. |
 | `/sitemap.xml` | A sitemap index: the fixed pages and forums in one file, topics in one file per month. |
 | `/api/v1/openapi.json` | The REST API, machine-readable. |
-| `/api/mcp` | The MCP server over streamable HTTP. |
+| `/mcp` | The MCP server over streamable HTTP. |
 | `/feeds`, `/feeds.opml` | Every RSS feed on the board, and an OPML file of all of them. |
 
 All of it is generated from the board's settings and its forum tree, so none of
@@ -36,7 +36,7 @@ Three things make the board usable by a program without special handling.
 An agent cannot see something a browser would hide, because there is no second
 query to get it wrong.
 
-**Bearer tokens, never cookies, on `/api/mcp`.** Browsers attach cookies to
+**Bearer tokens, never cookies, on `/mcp`.** Browsers attach cookies to
 cross-origin POSTs, so honouring one would turn the MCP endpoint into a write
 primitive for any page on the web. It reads the `Authorization` header and
 nothing else.

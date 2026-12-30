@@ -8,7 +8,7 @@ can launch:
 
 | Transport | How to reach it |
 |---|---|
-| **Over HTTP** | `POST https://forum.example.com/api/mcp`, streamable HTTP. Nothing to install. |
+| **Over HTTP** | `POST https://forum.example.com/mcp`, streamable HTTP. Nothing to install. |
 | **Over stdio** | `tsbb-mcp`, a subprocess the client launches. What Claude Desktop and most editors expect. |
 
 Both run the same tools, and those tools are written against the board's own
@@ -64,7 +64,7 @@ the board shows a guest, and the posting tools are not offered.
 ## Over HTTP
 
 ```
-curl -X POST https://forum.example.com/api/mcp \
+curl -X POST https://forum.example.com/mcp \
   -H 'authorization: Bearer tsbb_…' \
   -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'

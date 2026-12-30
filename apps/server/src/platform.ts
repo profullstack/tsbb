@@ -64,7 +64,7 @@ export const FRONT_DOORS: readonly FrontDoor[] = [
     key: 'mcp',
     title: 'MCP server',
     summary:
-      'Served at /api/mcp over streamable HTTP, and as tsbb-mcp over stdio. An assistant reads, searches and posts as a member.',
+      'Served at /mcp over streamable HTTP, and as tsbb-mcp over stdio. An assistant reads, searches and posts as a member.',
     href: '/docs/mcp',
     status: 'live',
   },

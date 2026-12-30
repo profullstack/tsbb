@@ -38,7 +38,8 @@ export function mcpRoutes(
   // its internal REST request reaches the root-based routes.
   const localDispatch = mountAt(basePathOf(services.baseUrl), dispatch);
 
-  app.post('/api/mcp', async (c) => {
+  // '/api/mcp' is the address before 2026-12-30; clients set up there keep working.
+  app.on('POST', ['/mcp', '/api/mcp'], async (c) => {
     const authorization = c.req.header('authorization');
     const token = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : null;
 
@@ -80,7 +81,7 @@ export function mcpRoutes(
    * This server never initiates anything, and the spec's answer for that is a
    * 405 — which a client handles, where a hanging stream would not be.
    */
-  app.get('/api/mcp', (c) =>
+  app.on('GET', ['/mcp', '/api/mcp'], (c) =>
     c.json(
       {
         error: 'method_not_allowed',
