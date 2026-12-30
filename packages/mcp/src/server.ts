@@ -6,7 +6,7 @@ import { isWrite, runTool, toolsFor, type ToolContext } from './tools.ts';
  * This is the protocol layer only: it takes a JSON-RPC message and returns the
  * response, with no idea whether that message arrived on stdin or in an HTTP
  * POST. Both transports are thin wrappers around `handle` below, which is what
- * lets a board serve MCP at /api/mcp and a standalone binary serve the same
+ * lets a board serve MCP at /mcp and a standalone binary serve the same
  * tools over stdio without either implementing the protocol twice.
  *
  * Tools are the only capability. The board's data is better modelled as tools

@@ -43,14 +43,14 @@ async function api<T>(path: string, withToken = false): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** One JSON-RPC round trip against /api/mcp. */
+/** One JSON-RPC round trip against /mcp. */
 async function rpc(
   method: string,
   params?: Record<string, unknown>,
   withToken = true,
 ): Promise<{ status: number; body: Record<string, never> }> {
   const response = await app.fetch(
-    new Request(url('/api/mcp'), {
+    new Request(url('/mcp'), {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -111,7 +111,7 @@ describe('the API and MCP surfaces', () => {
 
     assert.equal(index.api, 'tsbb');
     assert.equal(index.authenticated, false, 'an unauthenticated index says so');
-    assert.equal(index.mcp.endpoint, 'http://localhost:3996/api/mcp');
+    assert.equal(index.mcp.endpoint, 'http://localhost:3996/mcp');
     assert.ok(index.mcp.tools > 0, 'the index should count the MCP tools');
     assert.ok(index.endpoints.search?.includes('/api/v1/search'));
   });
@@ -398,7 +398,7 @@ describe('the API and MCP surfaces', () => {
 
     it('answers a notification with 202 and no body', async () => {
       const response = await app.fetch(
-        new Request(url('/api/mcp'), {
+        new Request(url('/mcp'), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
@@ -496,7 +496,7 @@ describe('the API and MCP surfaces', () => {
       );
 
       const broken = await app.fetch(
-        new Request(url('/api/mcp'), {
+        new Request(url('/mcp'), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: 'not json at all',
@@ -513,7 +513,7 @@ describe('the API and MCP surfaces', () => {
       assert.ok(user);
       const session = await core.createSession(user.id);
       const response = await app.fetch(
-        new Request(url('/api/mcp'), {
+        new Request(url('/mcp'), {
           method: 'POST',
           headers: { 'content-type': 'application/json', cookie: `tsbb_session=${session.id}` },
           body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/list' }),
@@ -527,7 +527,7 @@ describe('the API and MCP surfaces', () => {
     });
 
     it('answers GET with 405 rather than hanging on a stream it never sends', async () => {
-      const response = await app.fetch(new Request(url('/api/mcp')));
+      const response = await app.fetch(new Request(url('/mcp')));
       assert.equal(response.status, 405);
       assert.equal(response.headers.get('allow'), 'POST');
     });

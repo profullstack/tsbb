@@ -23,7 +23,7 @@ and human-ok are the same board, not two products.
 | **App** | An installable PWA: manifest, service worker, offline page. [Docs](docs/PWA.md) |
 | **API** | `/api/v1`, permission-checked, with an OpenAPI description. [Docs](docs/API.md) |
 | **CLI** | `tsbb`, with `--json` on every command. [Docs](docs/CLI.md) |
-| **MCP** | `/api/mcp` over HTTP, `tsbb-mcp` over stdio. [Docs](docs/MCP.md) |
+| **MCP** | `/mcp` over HTTP, `tsbb-mcp` over stdio. [Docs](docs/MCP.md) |
 | **Terminal** | `tsbb-tui`, a real client over SSH. [Docs](docs/SKINS.md) |
 | **Machines** | llms.txt, skill.md, JSON-LD, sitemap index, OPML. [Docs](docs/AGENTS.md) |
 | **Plugins** | A directory in `plugins/`. No build, no registry. [Docs](docs/PLUGINS.md) |
@@ -64,7 +64,7 @@ Open <http://localhost:3000>, put in your email address, and click the link.
 | **A terminal client** | `tsbb-tui` — read and post against any board over SSH. |
 | **An API** | A permission-checked REST API with an OpenAPI description at `/api/v1/openapi.json`. |
 | **A CLI** | `tsbb` reads and posts against any board from a shell, with `--json` on every command. |
-| **An MCP server** | Served at `/api/mcp`, and as `tsbb-mcp` over stdio, so an assistant can use the board as a member. |
+| **An MCP server** | Served at `/mcp`, and as `tsbb-mcp` over stdio, so an assistant can use the board as a member. |
 | **An app** | An installable PWA: a generated manifest, a service worker that is network-first for pages, and an offline page wearing the board's own chrome. |
 | **A machine-readable board** | `llms.txt`, `llms-full.txt`, `skill.md`, a sitemap index, `security.txt`, JSON-LD on every page, OPML for the feeds. |
 | **Self-updating** | A board checks for a new release a minute after boot and every five minutes, installs it and restarts itself. |
@@ -263,7 +263,7 @@ browser would hide, and there is no second data path to drift out of step.
 | **The pages** | Server-rendered HTML, no client-side JavaScript. |
 | **[The API](docs/API.md)** | `GET /api/v1` describes itself; `/api/v1/openapi.json` describes the rest. Reading is open to whatever the board shows a guest; posting needs a token. |
 | **[The CLI](docs/CLI.md)** | `tsbb` runs a board *and* uses one. `tsbb read 42`, `tsbb post general "Title" < body.md`, `--json` on everything. |
-| **[MCP](docs/MCP.md)** | The board serves MCP at `/api/mcp`; `tsbb-mcp` serves the same tools over stdio for assistants that launch a subprocess. |
+| **[MCP](docs/MCP.md)** | The board serves MCP at `/mcp`; `tsbb-mcp` serves the same tools over stdio for assistants that launch a subprocess. |
 
 Clients get a token through the device flow — the board shows a short code, a
 human approves it in a browser, and the client is handed a token once. A token
@@ -376,7 +376,7 @@ packages/
   client        one REST client, shared by the TUI, the CLI and MCP
   mcp           the MCP tools and protocol, transport-agnostic
 apps/
-  server        the board (and /api/mcp)
+  server        the board (and /mcp)
   worker        notification email and housekeeping
   cli           tsbb
   tui           tsbb-tui

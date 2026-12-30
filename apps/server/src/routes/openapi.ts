@@ -330,7 +330,7 @@ export function openApiDocument(baseUrl: string, settings: Settings): Record<str
           },
         },
       },
-      '/api/mcp': {
+      '/mcp': {
         post: {
           operationId: 'mcp',
           summary: 'Model Context Protocol over streamable HTTP. One JSON-RPC message per request.',

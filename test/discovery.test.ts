@@ -119,7 +119,7 @@ describe('discovery files and headers', () => {
 
     const skill = await (await get('/skill.md')).text();
     assert.ok(skill.startsWith('---\nname: testboard\n'));
-    assert.ok(skill.includes('https://localhost:3997/api/mcp'));
+    assert.ok(skill.includes('https://localhost:3997/mcp'));
   });
 
   it('publishes a security contact taken from the sending address', async () => {
@@ -142,7 +142,7 @@ describe('discovery files and headers', () => {
 
     const descriptor = (await response.json()) as Record<string, unknown>;
     assert.equal(descriptor.openmcp, '0.1');
-    assert.equal(descriptor.mcp, 'https://tsbb.pwa.pit.world/api/mcp');
+    assert.equal(descriptor.mcp, 'https://tsbb.pwa.pit.world/mcp');
     assert.ok(Array.isArray(descriptor.tools) && descriptor.tools.includes('board_overview'));
   });
 

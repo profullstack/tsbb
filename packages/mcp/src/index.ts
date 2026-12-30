@@ -1,7 +1,7 @@
 /**
  * A tsbb board as an MCP server.
  *
- * The board serves this itself at /api/mcp, and `tsbb-mcp` serves the same
+ * The board serves this itself at /mcp, and `tsbb-mcp` serves the same
  * tools over stdio for clients that only speak that. Both are transports around
  * `handle`; the tools underneath call the board's own REST API, so an assistant
  * is held to the same permissions as the member whose token it carries.

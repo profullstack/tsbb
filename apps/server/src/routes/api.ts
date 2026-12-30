@@ -90,7 +90,7 @@ export function apiRoutes(services: Services) {
         settings: `${base}/api/v1/settings`,
       },
       mcp: {
-        endpoint: `${base}/api/mcp`,
+        endpoint: `${base}/mcp`,
         transport: 'streamable-http',
         // Writes are listed here because the board can always offer them; what
         // a given token may actually do is still decided per request.
