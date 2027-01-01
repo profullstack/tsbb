@@ -22,6 +22,14 @@ let registry: Awaited<ReturnType<typeof boot>>['registry'];
 
 const url = (path: string) => `http://localhost:3998${path}`;
 
+/** The first forum the board index links to. */
+async function forumPath(): Promise<string> {
+  const index = await (await app.fetch(new Request(url('/')))).text();
+  const match = index.match(/href="(\/f\/[^"?#]+)"/);
+  assert.ok(match, 'the index links a forum');
+  return match[1]!;
+}
+
 describe('the plugin host', () => {
   before(async () => {
     await seed({ quiet: true });
@@ -61,11 +69,11 @@ describe('the plugin host', () => {
 
   it('serves ads over the CSP-safe frame endpoint once a slot is set', async () => {
     await db.run("UPDATE plugins SET config = ? WHERE slug = 'crawlproof-ads'", [
-      JSON.stringify({ slotId: 'slot-abc', 'placement.boardIndex': true }),
+      JSON.stringify({ slotId: 'slot-abc' }),
     ]);
     await registry.reload();
 
-    const response = await app.fetch(new Request(url('/')));
+    const response = await app.fetch(new Request(url(await forumPath())));
     const body = await response.text();
     assert.ok(body.includes('crawlproof.com/api/ads/frame'), 'uses the frame path, not ad.js');
     assert.ok(!body.includes('ad.js'), 'ad.js would need unsafe-inline site-wide');
@@ -74,6 +82,25 @@ describe('the plugin host', () => {
     const csp = response.headers.get('content-security-policy') ?? '';
     assert.match(csp, /frame-src[^;]*https:\/\/crawlproof\.com/, 'the plugin widened frame-src');
     assert.ok(!csp.includes('unsafe-inline'), 'and nothing else was loosened');
+  });
+
+  it('never puts an ad on the board index or a pricing page, whatever is configured', async () => {
+    // boardIndex is the retired placement: boards configured before it went still hold it.
+    await db.run("UPDATE plugins SET config = ? WHERE slug = 'crawlproof-ads'", [
+      JSON.stringify({
+        slotId: 'slot-abc',
+        'placement.boardIndex': true,
+        'placement.header': true,
+        'placement.footer': true,
+      }),
+    ]);
+    await registry.reload();
+    for (const path of ['/', '/pricing']) {
+      const body = await (await app.fetch(new Request(url(path)))).text();
+      assert.ok(!body.includes('crawlproof.com/api/ads/frame'), `${path} has no unit`);
+    }
+    const forum = await (await app.fetch(new Request(url(await forumPath())))).text();
+    assert.ok(forum.includes('crawlproof.com/api/ads/frame'), 'a forum page keeps its unit');
   });
 
   it('only ever offers thin, fluid formats — never a square in a content column', async () => {

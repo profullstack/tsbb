@@ -81,7 +81,9 @@ describe('legal pages', () => {
     const page = await (await get('/')).text();
     assert.ok(page.includes('href="/privacy"'));
     assert.ok(page.includes('href="/terms"'));
-    assert.ok(page.includes('crawlproof.com/api/ads/frame'), 'while ordinary pages keep their ads');
+    assert.ok(!page.includes('crawlproof.com/api/ads/frame'), 'the board index carries no ads');
+    const latest = await (await get('/latest')).text();
+    assert.ok(latest.includes('crawlproof.com/api/ads/frame'), 'while ordinary pages keep their ads');
   });
 
   it('lists both in the sitemap', async () => {
