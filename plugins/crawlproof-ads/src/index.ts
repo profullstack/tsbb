@@ -65,9 +65,7 @@ const FORMAT_CHOICES = [
  */
 const PLACEMENTS: Placement[] = [
   { slot: 'layout:header', key: 'placement.header',
-    label: 'Under the navigation, on every page', defaultOn: false, format: 'text_link' },
-  { slot: 'board:below_categories', key: 'placement.boardIndex',
-    label: 'Board index, under the forum list', defaultOn: true, format: 'text_link' },
+    label: 'Under the navigation, on every page but the board index', defaultOn: false, format: 'text_link' },
   { slot: 'forum:below_topics', key: 'placement.forum',
     label: 'Forum page, under the topic list', defaultOn: true, format: 'text_link' },
   { slot: 'topic:below_posts', key: 'placement.topicBottom',
@@ -75,7 +73,7 @@ const PLACEMENTS: Placement[] = [
   { slot: 'topic:between_posts', key: 'placement.betweenPosts',
     label: 'Thread page, between posts (interrupts reading)', defaultOn: false, format: 'text_link' },
   { slot: 'layout:footer', key: 'placement.footer',
-    label: 'Above the footer, on every page', defaultOn: false, format: 'text_link' },
+    label: 'Above the footer, on every page but the board index', defaultOn: false, format: 'text_link' },
 ];
 
 const FRAME_HEIGHT: Record<string, number> = {
@@ -84,7 +82,14 @@ const FRAME_HEIGHT: Record<string, number> = {
 };
 
 const ORIGIN = 'https://crawlproof.com';
-const LEGAL_PAGES = new Set(['/privacy', '/terms']);
+
+/*
+ * Pages that never carry a unit, whatever the placements say: the board index
+ * (the site's home page), a pricing page, and the legal pages. There is no
+ * board-index placement to switch on for the same reason. Paths are the app's
+ * own, so a board mounted under a prefix (/bbs) is covered too.
+ */
+const NO_AD_PAGES = new Set(['/', '/pricing', '/privacy', '/terms']);
 
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -230,8 +235,8 @@ export default definePlugin({
         (props) => {
           if (ctx.settings.get(placement.key) !== true) return null;
 
-          // The privacy policy and terms carry no ads, whatever the placements say.
-          if (LEGAL_PAGES.has((props as { url?: URL }).url?.pathname ?? '')) return null;
+          const path = (props as { url?: URL }).url?.pathname ?? '';
+          if (NO_AD_PAGES.has(path.replace(/\/+$/, '') || '/')) return null;
 
           /*
            * The board offers every gap between two posts; take only the
